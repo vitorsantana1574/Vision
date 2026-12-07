@@ -1,3 +1,15 @@
+## Testes ESC01/ESC02 concluídos | 06/12/2026
+
+**Arquivos analisados, sem armazenamento de mídia:** ESC01 = 175724.mp4 (sem iluminação auxiliar) e ESC02 = 175725.mp4 (com mais iluminação, variando durante o vídeo). **Ambos concluídos como comparação exploratória, não como medição calibrada de lux ou mesmo enquadramento.**
+
+- **ESC01:** 582 quadros, 24,298 s, 23,953 FPS real, ISO mediano 7025, exposição 41,668 ms, cinza médio 3,754/255, 98,633% dos pixels abaixo de 10.
+- **ESC02:** 700 quadros, 29,230 s, 23,948 FPS real, ISO mediano 7025, exposição 41,668 ms, cinza médio 22,098/255, 35,600% dos pixels abaixo de 10.
+- **Captura:** FPS, ISO e exposição praticamente iguais; a maior visibilidade em ESC02 não pode ser atribuída ao ajuste de ISO ou exposição. **A luz e o enquadramento variaram** e não sabemos o número de lux.
+- **Foco AF=2:** 27/118 amostras em ESC01 (22,9%); 78/142 em ESC02 (54,9%). Estados Camera2, não porcentagens de frames comprovadamente nítidos.
+- **Telemetria:** 260 amostras Camera2, 1.035 amostras de movimento, 55 métricas por segundo foram preservadas no GitHub, com tempos relativos e sem fotos/vídeos/frames.
+- **Próximo desenvolvimento:** prova de conceito de realce e redução de ruído em baixa luz; tratar escuridão sem sinal como limite físico e avaliar iluminação ativa e eventual câmera IR externa compatível separadamente.
+- [**Relatório técnico integral ESC01/ESC02**](RODADA_2026-12-06/RELATORIO_ESC01_ESC02_LUZ_AUXILIAR.md) | [Dados Camera2](RODADA_2026-12-06/ESC01_ESC02_camera2_amostras.csv) | [Movimento](RODADA_2026-12-06/ESC01_ESC02_movimento_amostras.csv) | [Luminância por segundo](RODADA_2026-12-06/ESC01_ESC02_luminancia_por_segundo.csv)
+
 ## Nova rodada: escuridão extrema em tecido | 06/12/2026
 
 [**Relatório de teste sob tecido, incluindo limites físicos da câmera e caminho para visão noturna ativa**](RODADA_2026-12-06/TESTE_ESCURIDAO_CAMISA.md).
