@@ -20,3 +20,5 @@ B07_AUTO,175718,auto_not_manual,24,23.959,40.777933,977,1280x720,H264,5.984771,1
 B09_AUTO,175719,auto_not_manual,30,29.95,38.964833,1167,1280x720,H264,5.990827,235,8200,618,8200,33.299,33.299,41.667,29.95,39.29,,Lab05_MODE_AUTO_iso6400_exposure33_requested_but_NOT_APPLIED
 NATIVE01,175722,xiaomi_native_probable,24,24.556,39.009289,958,1920x1080,HEVC,15.364067,,,,,,,,,35.13,,native_Xiaomi_Audio_VFR_ISO_exposure_unavailable_darkest_at_27s
 DARK_SHIRT,175723,xiaomi_native_dark_fabric,24,23.952,10.061744,241,1920x1080,HEVC,15.398092,,,,,,,,,30.12,,DARK_AT_5to6_5s_Y5_0_98to99pct_under10_clip_mean_NOT_dark_mean
+ESC01,175724,auto_extreme_dark_no_aux_light,24,23.952556,24.298033,582,1280x720,H264,6.018659,118,7025,675,7025,41.668,33.33,41.668,23.952096,3.754,2.562,no_aux_light_gray98_63pct_under10_near_black_af2_27of118_motion_not_identical
+ESC02,175725,auto_with_additional_light_moving,24,23.947735,29.230322,700,1280x720,H264,5.994301,142,7025,618,7800,41.668,33.299,41.668,23.952096,22.098,9.656,additional_light_gray35_6pct_under10_scene_lighting_changes_AF2_78of142_not_lux_measure
