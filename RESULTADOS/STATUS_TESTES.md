@@ -1,3 +1,13 @@
+## Nova rodada: escuridão extrema em tecido | 06/12/2026
+
+[**Relatório de teste sob tecido, incluindo limites físicos da câmera e caminho para visão noturna ativa**](RODADA_2026-12-06/TESTE_ESCURIDAO_CAMISA.md).
+
+- 175718 (24 FPS, Lab AUTO), 175719 (30 FPS, Lab AUTO): analisados; **NÃO representam medições manuais de ISO apesar dos valores digitados**. B07 e B09 continuam pendentes como MANUAL.
+- 175722 e 175723: gravações do Xiaomi, HEVC 1080p, com trilha de áudio; os logs do Vision Lab não fornecem ISO ou exposição desses MP4.
+- **Trecho crítico 175723 de 5–6,5 s**: luminância média ~5/255 e ~98–99% dos pixels abaixo de 10/255. Amplificação matemática mostra principalmente ruído/manchas, não permite recuperar objetos verdadeiros com confiança.
+- Sem iluminação que chegue ao sensor (visível ou IR detectável), software não gera informação óptica real. Próxima direção do Vision: dois modos distintos, `pouca luz / denoise temporal` e `escuridão total / iluminação ativa compatível`; necessidade de testar câmera USB IR ou luz controlada, caso o próprio sensor falhe.
+- **Nenhum MP4, JPEG, áudio ou frame foi publicado no repositório público.**
+
 # Vision | Status de ensaios
 
 **Registro de avanço do laboratório.** Os vídeos antigos P00–P06 estão examinados em [RELATORIO_CONSOLIDADO.md](RELATORIO_CONSOLIDADO.md). As quatro imagens iniciais estão em [fotos_medicoes.csv](fotos_medicoes.csv). Os testes abaixo ainda não foram entregues nem examinados; NÃO marcar como aprovados sem receber e verificar os arquivos correspondentes.
@@ -65,9 +75,9 @@ Resultados completos: [Relatório da rodada](RODADA_2026-11-24/RELATORIO.md) e [
 | B04 | ISO exposicao | 20 | manual_ISO3200_E49ms | 720p | H264 | pendente |
 | B05 | ISO exposicao | 20 | manual_ISO6400_E49ms | 720p | H264 | pendente |
 | B06 | ISO exposicao | 24 | manual_ISO3200_E41ms | 720p | H264 | pendente |
-| B07 | ISO exposicao | 24 | manual_ISO6400_E41ms | 720p | H264 | pendente |
+| B07 | ISO exposicao | 24 | manual_ISO6400_E41ms | 720p | H264 | **pendente como MANUAL** (175718 recebido em AUTO; apenas referência) |
 | B08 | ISO exposicao | 30 | manual_ISO3200_E33ms | 720p | H264 | pendente |
-| B09 | ISO exposicao | 30 | manual_ISO6400_E33ms | 720p | H264 | pendente |
+| B09 | ISO exposicao | 30 | manual_ISO6400_E33ms | 720p | H264 | **pendente como MANUAL** (175719 recebido em AUTO; apenas referência) |
 | B10 | ISO exposicao | 30 | manual_ISO8000_E33ms | 720p | H264 | pendente |
 | C01 | Resolucao codec | 15 | automatico | 1080p | H264 | pendente |
 | C02 | Resolucao codec | 24 | automatico | 1080p | H264 | pendente |
@@ -82,7 +92,7 @@ Resultados completos: [Relatório da rodada](RODADA_2026-11-24/RELATORIO.md) e [
 | E02 | Estabilidade 5min | 24 | automatico | 1080p | H264 | pendente |
 | E03 | Home durante gravacao | 24 | automatico | 720p | H264 | pendente |
 | F01 | Foto referencia | na | automatico | JPEG | na | **parcial** (167267 cópia reduzida, não JPEG original; 9 KB versus 239 KB reportados) |
-| F02 | Camera nativa | 30 | camera_Xiaomi | 1080p | nativo | pendente |
+| F02 | Camera nativa | 30 | camera_Xiaomi | 1080p | nativo | **parcial** (175722/175723 HEVC 1080p Xiaomi; condição de comparação diferente) |
 
 **Totais:** 29 ensaios planejados. **A01, A02, A03 e A04 analisados em Lab 0.4/0.5**; D03/D04 com medições de movimento e AF, mas comparação controlada de distância ainda parcial. F01 parcial por não ser JPEG original; 22 outros IDs continuam pendentes.
 
