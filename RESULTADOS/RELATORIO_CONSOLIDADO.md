@@ -1,3 +1,17 @@
+## Atualização Vision Lab 0.5 | 06/12/2026
+
+A nova rodada de vídeos confirmados pelo diagnóstico 0.5.0 foi adicionada ao histórico: **A03 (20 FPS, 175713)**, **D03 (24 FPS, 175714)** e **D04 (30 FPS, 175715)**. Os três MP4 decodificaram inteiramente: **2.641 quadros**. 20 e 24 FPS utilizaram ISO mediano **7025** e exposição **41,668 ms**; 30 FPS utilizou ISO mediano **8200** e **33,299 ms**. A filmagem a 30 FPS apresentou giros mais fortes e regiões mais escuras, impedindo ranking direto de qualidade apenas por brilho.
+
+**Novo diagnóstico validado:** o aparelho, apesar de não anunciar giroscópio, registrou **1.031 passos de rotação por sensor virtual** e 1.042 amostras do acelerômetro. Também foram preservadas 534 amostras Camera2 com foco, exposição e FPS. **Nenhum arquivo de mídia foi enviado ao GitHub.**
+
+- [**Relatório integral desta rodada**](RODADA_2026-12-06/RELATORIO_LAB_0_5.md)
+- [**534 amostras Camera2 com tempos relativos**](RODADA_2026-12-06/camera2_amostras_relativas.csv)
+- [**2.073 amostras de movimento com tempos relativos**](RODADA_2026-12-06/movimento_amostras_relativas.csv)
+- [**Tabela de resultados por vídeo**](videos_medicoes.csv)
+- [**Progresso dos ensaios e próximos testes**](STATUS_TESTES.md)
+
+**Decisão:** manter 24 FPS como **candidato de baseline** para vídeo noturno em movimento; 20 FPS não aumentou tempo de exposição diante dos 24 FPS, e 30 FPS é a alternativa quando se exige mais fluidez/menor borrão. Não declarar vencedor sem comparação controlada de objetos texturizados em movimento. O Vision Lab 0.5 ainda não tem processamento noturno próprio.
+
 ## Atualização: comparação Lab 0.4 (segunda rodada de 24/11/2026)
 
 O usuário realizou A01 (30 FPS, 167264), A02 (24 FPS, 167265), A04 (15 FPS, 167266), mais um vídeo extra muito escuro a 30 FPS (167268) e uma cópia de JPEG (167267). O JSON confirmou **Lab 0.4.0** no Redmi 15C.
