@@ -1,3 +1,18 @@
+## Atualização: ESC01 / ESC02, comparação com e sem iluminação | 06/12/2026
+
+**Realizados e documentados:** ESC01 `175724` e ESC02 `175725`, ambos a ~24 FPS, 720p, H.264, automático. Mesmo ISO mediano **7025** e exposição **41,668 ms** nas duas gravações, mas com muito mais elementos visíveis em ESC02. A luz e o enquadramento variaram: **não há medição calibrada de lux, nem teste de IR**.
+
+- [**Análise completa**](RESULTADOS/RODADA_2026-12-06/RELATORIO_ESC01_ESC02_LUZ_AUXILIAR.md)
+- [**260 medições Camera2**](RESULTADOS/RODADA_2026-12-06/ESC01_ESC02_camera2_amostras.csv)
+- [**1.035 medições de movimento**](RESULTADOS/RODADA_2026-12-06/ESC01_ESC02_movimento_amostras.csv)
+- [**55 medições de luminosidade por segundo**](RESULTADOS/RODADA_2026-12-06/ESC01_ESC02_luminancia_por_segundo.csv)
+
+**Conclusão para arquitetura:** separar `baixa luz com sinal` (desenvolver pipeline de realce e redução de ruído temporal sensível ao movimento) de `sinal insuficiente` (avisar claramente, testar iluminação ativa, eventual câmera UVC sensível a IR). Não prometer visão em escuridão física absoluta apenas com software.
+
+**Próximo passo prioritário:** implementar protótipo de processamento no Vision com captura YUV, realce conservador, denoise com proteção de movimento, visualização antes/depois, indicadores de FPS e calor. Os testes ESC01/02 já justificam iniciar a engenharia; não pedir mais dezenas de vídeos equivalentes antes do protótipo.
+
+**Somente se quisermos quantificar o limiar luminoso:** fazer ensaio com objeto e percurso semelhantes a 3 níveis de luz conhecidos/medidos com instrumento externo, mantendo a lente desobstruída, sem apoiar fonte quente no corpo. Do contrário, os resultados atuais bastam para separar limites físicos e processamento.
+
 # Vision Lab 0.5 | Protocolo completo de diagnóstico dinâmico do Redmi 15C
 
 **Objetivo exclusivo:** encontrar o perfil de **GRAVAÇÃO NOTURNA COM O CELULAR NA MÃO E EM MOVIMENTO** que mantém melhor legibilidade real, com ruído, borrão e travamentos aceitáveis. Fotos são secundárias. Este roteiro é específico do Redmi 15C 25078RA3EL, Android 16, HyperOS 3, conforme os relatórios obtidos no próprio aparelho.
