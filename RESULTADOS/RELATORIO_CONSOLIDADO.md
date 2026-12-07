@@ -1,3 +1,19 @@
+## Teste de iluminação auxiliar ESC01 e ESC02 | 06/12/2026
+
+Dois novos MP4 foram examinados sem armazenar mídia no repositório público: ESC01 (`175724`, câmera no escuro sem luz adicional) e ESC02 (`175725`, iluminação adicional variável). Em **24 FPS, ISO mediano 7025 e exposição mediana 41,668 ms nos dois**, a luminância média amostrada passou de **3,754/255** para **22,098/255**, com redução dos pixels abaixo de nível 10 de **98,633%** para **35,600%**. Em ESC02 objetos e texturas ficaram identificáveis em parte do vídeo. **Não é medida de lux nem melhoria de software:** luz e enquadramentos variaram, e o Vision Lab ainda não processa noite.
+
+**Integridade:** 582 quadros/24,298 s e 700 quadros/29,230 s; MP4 720p H.264 íntegros, 23,953 e 23,948 FPS, sem grandes lacunas de timestamp. O AF focado foi reportado em 27/118 e 78/142 amostras, respectivamente; não equivale a precisão visual medida.
+
+O teste sustenta duas frentes: (1) realce/denoise de sinais fracos, sensível ao movimento e validado com vídeo original/processado; (2) iluminação ativa e eventual sensor IR externo para ausência de luz visível. O sensor traseiro Redmi 15C **não está validado como câmera IR noturna**. Não é possível estimar a quantidade mínima de luz necessária a partir de ESC01/ESC02, porque iluminação e perspectiva variaram.
+
+- [**Relatório ESC01/ESC02 com ressalvas, movimentos e decisão técnica**](RODADA_2026-12-06/RELATORIO_ESC01_ESC02_LUZ_AUXILIAR.md)
+- [**260 leituras Camera2 sanitizadas**](RODADA_2026-12-06/ESC01_ESC02_camera2_amostras.csv)
+- [**1.035 leituras de movimento sanitizadas**](RODADA_2026-12-06/ESC01_ESC02_movimento_amostras.csv)
+- [**55 métricas de luminosidade por segundo**](RODADA_2026-12-06/ESC01_ESC02_luminancia_por_segundo.csv)
+- [**Estado do protocolo de ensaios**](STATUS_TESTES.md)
+
+**Privacidade:** zero vídeos, fotos, frames, áudio, miniaturas ou dados de localização publicados no GitHub.
+
 ## Teste de escuridão extrema sob tecido | 06/12/2026
 
 O novo conjunto `175718`, `175719`, `175722` e `175723` foi analisado. O arquivo **175723** contém a condição-limite: no intervalo aproximado de **5–6,5 s**, a luminância média foi apenas **~5/255** e **98–99% dos pixels estavam abaixo de Y=10**. A expansão matemática de brilho amplificou predominantemente ruído/manchas sem revelar objetos identificáveis de modo confiável. **Não é viável prometer visão real em ausência de fótons chegando ao sensor**; luz ativa ou câmera IR compatível é indispensável para escuridão total.
