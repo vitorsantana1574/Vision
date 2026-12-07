@@ -4,6 +4,22 @@
 
 **Status:** protocolo de ensaio. O Vision Lab 0.5 apenas captura e registra dados; **não contém IA, realce de sombra, estabilização digital nem redução temporal própria**. O aparelho não anuncia Low Light Boost nem extensões Night na Camera2. Não usar esses recursos como se estivessem implementados.
 
+## Rodada Lab 0.5 concluída: próximos ensaios a partir de 06/12/2026
+
+**Confirmado:** A03 20 FPS concluído; D03 e D04 registrados com movimento/foco, porém comparabilidade de distância parcialmente controlada. O **[relatório integral está em RESULTADOS/RODADA_2026-12-06](RESULTADOS/RODADA_2026-12-06/RELATORIO_LAB_0_5.md)**. A versão 0.5.0 conseguiu registrar a orientação relativa por `rotation_step_deg`, sem giroscópio físico.
+
+**Não repetir A03/D03/D04 sem finalidade nova**. As próximas três gravações prioritárias, sempre com celular na mão e local seguro, são:
+
+| ID | App | Perfil | FPS | ISO | Exposição | Resolução | Codec | Duração |
+|---|---|---|---:|---:|---:|---|---|---|
+| B07 | Vision Lab 0.5 | Manual | 24 | 6400 | 41 ms | 720p | H.264 | 25 s |
+| B09 | Vision Lab 0.5 | Manual | 30 | 6400 | 33 ms | 720p | H.264 | 25 s |
+| F02 | Câmera nativa Xiaomi | Vídeo padrão, taxa automática ativa | conforme aparelho | AUTO | AUTO | 1080p se disponível | padrão nativo | 25 s |
+
+Para **B07 e B09**, use a mesma intensidade de luz, percurso e objeto texturizado, com giros e movimento. Se o app limitar ISO/exposição, **não tente contornar**: envie logs com valores reais. Para F02, repita percurso e registre a configuração da câmera Xiaomi. Envie os MP4 originais e o JSON/CSV após B07/B09; F02 não terá JSON do Lab e a análise ficará limitada ao MP4.
+
+**Motivo dos testes:** distinguir ISO/exposição manual do modo automático em movimento e usar o vídeo nativo como benchmark. **24 FPS continua hipótese**, não vencedor definitivo. Antes de pedir mais rodadas, devemos iniciar a prova de conceito de processamento noturno com redução de ruído sensível a movimento e comparar qualidade A/B.
+
 ## Prioridade após a primeira comparação A01 / A02 / A04
 
 **Concluídos na versão Lab 0.4:** A01 (30 FPS), A02 (24 FPS), A04 (15 FPS), vídeo extra a 30 FPS e fotografia em cópia reduzida. [Relatório comparativo](RESULTADOS/RODADA_2026-11-24/RELATORIO_COMPARACAO_FPS_LAB04.md). Não repetir esses ensaios sem um motivo específico; o objetivo agora é completar lacunas.
