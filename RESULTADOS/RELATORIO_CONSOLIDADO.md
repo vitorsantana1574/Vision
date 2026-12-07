@@ -1,3 +1,15 @@
+## Teste de escuridão extrema sob tecido | 06/12/2026
+
+O novo conjunto `175718`, `175719`, `175722` e `175723` foi analisado. O arquivo **175723** contém a condição-limite: no intervalo aproximado de **5–6,5 s**, a luminância média foi apenas **~5/255** e **98–99% dos pixels estavam abaixo de Y=10**. A expansão matemática de brilho amplificou predominantemente ruído/manchas sem revelar objetos identificáveis de modo confiável. **Não é viável prometer visão real em ausência de fótons chegando ao sensor**; luz ativa ou câmera IR compatível é indispensável para escuridão total.
+
+**Correção importante:** os vídeos 175718 e 175719 foram filmados em modo `Automático`, embora os campos de ISO e exposição manual estivessem preenchidos. Os perfis manuais B07/B09 continuam pendentes como tal. 175722 e 175723 são MP4 HEVC 1080p identificados como Xiaomi, sem telemetria Camera2 do Vision Lab para os dois.
+
+- [**Relatório integral, medidas de vídeo e estudo do trecho sob a camisa**](RODADA_2026-12-06/TESTE_ESCURIDAO_CAMISA.md)
+- [**Tabela de vídeos com as novas quatro entradas**](videos_medicoes.csv)
+- [**Estado corrigido da matriz de testes**](STATUS_TESTES.md)
+
+**Privacidade:** nenhuma mídia, quadro, áudio ou miniatura foi enviado ao GitHub. Somente análise textual e medidas derivadas foram salvas.
+
 ## Atualização Vision Lab 0.5 | 06/12/2026
 
 A nova rodada de vídeos confirmados pelo diagnóstico 0.5.0 foi adicionada ao histórico: **A03 (20 FPS, 175713)**, **D03 (24 FPS, 175714)** e **D04 (30 FPS, 175715)**. Os três MP4 decodificaram inteiramente: **2.641 quadros**. 20 e 24 FPS utilizaram ISO mediano **7025** e exposição **41,668 ms**; 30 FPS utilizou ISO mediano **8200** e **33,299 ms**. A filmagem a 30 FPS apresentou giros mais fortes e regiões mais escuras, impedindo ranking direto de qualidade apenas por brilho.
