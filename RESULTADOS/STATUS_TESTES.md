@@ -40,13 +40,23 @@ Resultados completos: [Relatório da rodada](RODADA_2026-11-24/RELATORIO.md) e [
 - **Importante:** A02 tem a mesma mediana de ISO/exposição de A04 e maior FPS. A diferença em AF e luminosidade não prova causalidade por FPS, pois o percurso não foi perfeitamente igual.
 - Android 16: sem giroscópio anunciado, com acelerômetro e vetor de rotação disponíveis. Rotação relativa não é coletada pelo Lab 0.4; lacuna para próxima etapa.
 
+## Rodada Vision Lab 0.5 | 06/12/2026
+
+[Relatório técnico completo: três vídeos 20/24/30 FPS, foco, movimento, luminância e limitações](RODADA_2026-12-06/RELATORIO_LAB_0_5.md).
+
+- **A03 20 FPS (175713)**: 36,607 s, 733 quadros, 20,023 FPS, ISO 7025 / exposição 41,668 ms, analisado.
+- **D03 24 FPS (175714)**: 36,363 s, 871 quadros, 23,953 FPS, ISO 7025 / 41,668 ms; o movimento e AF foram registrados, mas o foco perto/longe não foi calibrado.
+- **D04 30 FPS (175715)**: 34,624 s, 1037 quadros, 29,950 FPS, ISO 8200 / 33,299 ms; giros mais intensos, comparação de qualidade não controlada.
+- **Telemetria nova validada**: 534 amostras Camera2 e 2073 amostras de movimento, incluindo 1031 passos de rotação virtual; ambos CSVs estão na pasta da rodada com tempos relativos e sem mídia.
+- **Conclusão provisória**: 20 FPS não aumentou exposição frente aos 24 FPS. O candidato de baseline continua 24 FPS, com necessidade de comparação manual e câmera nativa.
+
 ## Testes da próxima fase
 
 | ID | Objetivo | FPS pedido | Perfil | Resolução | Codec | Status |
 |---|---|---:|---|---|---|---|
 | A01 | FPS automatico | 30 | automatico | 720p | H264 | **analisado no Lab 0.4** (167264, 785 quadros; 29.950 FPS) |
 | A02 | FPS automatico | 24 | automatico | 720p | H264 | **analisado no Lab 0.4** (167265, 592 quadros; 23.953 FPS) |
-| A03 | FPS automatico | 20 | automatico | 720p | H264 | pendente |
+| A03 | FPS automatico | 20 | automatico | 720p | H264 | **analisado Lab 0.5** (175713, 733 quadros, 20.023 FPS) |
 | A04 | FPS automatico | 15 | automatico | 720p | H264 | **analisado no Lab 0.4** (167266, 398 quadros; 15.018 FPS) |
 | A05 | FPS automatico | 10 | automatico | 720p | H264 | pendente |
 | B01 | ISO exposicao | 15 | manual_ISO3200_E66ms | 720p | H264 | pendente |
@@ -66,15 +76,15 @@ Resultados completos: [Relatório da rodada](RODADA_2026-11-24/RELATORIO.md) e [
 | C05 | Resolucao codec | 24 | automatico | 1080p | HEVC | pendente |
 | D01 | transicao_luz | 24 | automatico | 720p | H264 | pendente |
 | D02 | transicao_luz | 30 | automatico | 720p | H264 | pendente |
-| D03 | foco_aproxima | 24 | automatico | 720p | H264 | pendente |
-| D04 | foco_aproxima | 30 | automatico | 720p | H264 | pendente |
+| D03 | foco_aproxima | 24 | automatico | 720p | H264 | **parcial Lab 0.5** (175714: movimento e AF medidos; percurso de distância não padronizado) |
+| D04 | foco_aproxima | 30 | automatico | 720p | H264 | **parcial Lab 0.5** (175715: movimento mais intenso e AF medidos; distância não padronizada) |
 | E01 | Estabilidade 5min | 24 | automatico | 720p | H264 | pendente |
 | E02 | Estabilidade 5min | 24 | automatico | 1080p | H264 | pendente |
 | E03 | Home durante gravacao | 24 | automatico | 720p | H264 | pendente |
 | F01 | Foto referencia | na | automatico | JPEG | na | **parcial** (167267 cópia reduzida, não JPEG original; 9 KB versus 239 KB reportados) |
 | F02 | Camera nativa | 30 | camera_Xiaomi | 1080p | nativo | pendente |
 
-**Totais:** 29 ensaios planejados da fase do Lab; **3 ensaios A01/A02/A04 analisados no Lab 0.4**, F01 parcialmente registrado (não original) e 25 ainda pendentes. O vídeo 167268 é extra e não corresponde a um novo ID A–F.
+**Totais:** 29 ensaios planejados. **A01, A02, A03 e A04 analisados em Lab 0.4/0.5**; D03/D04 com medições de movimento e AF, mas comparação controlada de distância ainda parcial. F01 parcial por não ser JPEG original; 22 outros IDs continuam pendentes.
 
 ## Procedimento para atualizar sem perder dados
 
