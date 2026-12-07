@@ -1,0 +1,50 @@
+name: Publicar Vision Lab 0.5 para celular
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-lab-0_5.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Preparar SDK Android
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compilar APK de diagnóstico
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Conferir versão 0.5.0 do aplicativo
+        run: |
+          grep -Fq "versionName '0.5.0'" app/build.gradle
+          grep -Fq "versionCode 5" app/build.gradle
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk VisionLab_0.5_Redmi15C.apk
+          unzip -t VisionLab_0.5_Redmi15C.apk
+      - name: Publicar APK na área Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="lab-v0.5.0"
+          gh release create "$TAG" VisionLab_0.5_Redmi15C.apk \
+            --target "$GITHUB_SHA" \
+            --title "Vision Lab 0.5.0 - diagnóstico experimental" \
+            --notes "Versão experimental para testes de câmera no Redmi 15C. Não é ainda o gravador noturno definitivo. Gerado e assinado automaticamente em modo debug pelo GitHub Actions; validar no próprio aparelho." \
+            --prerelease
