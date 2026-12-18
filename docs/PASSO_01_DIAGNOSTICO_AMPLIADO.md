@@ -8,7 +8,7 @@
 |---|---|
 | Código do diagnóstico ampliado | **Implementado** (`Diagnostic.java`, `CapabilityText.java`) |
 | Testes unitários da lógica pura (`CapabilityTextTest`) | **Passam** (6 testes) |
-| Compilação do APK e Android Lint | Ver execução do GitHub Actions na branch de desenvolvimento |
+| Compilação do APK e Android Lint | **Passam** no GitHub Actions (`assembleDebug`, `testDebugUnitTest`, `lintDebug`) na branch `claude/beautiful-goodall-lnuqkq` |
 | Execução no Redmi 15C | **Não testado** — depende de instalar o APK 0.5.1 e exportar o JSON |
 | Identificador do sensor via `dumpsys` | **Pendente** — exige ADB no computador do usuário (o app não tem permissão `DUMP`) |
 | JSON sanitizado no repositório | **Pendente** — após a exportação no aparelho |
