@@ -146,7 +146,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(10),dp(6),dp(10),dp(5));
         root.setBackgroundColor(0xff111821);
-        TextView title=text("VISION / Lab 0.5");
+        TextView title=text("VISION / Lab 0.5.1");
         title.setTextSize(21);
         root.addView(title);
         status=text("Permissão da câmera necessária.");

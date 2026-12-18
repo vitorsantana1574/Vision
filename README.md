@@ -7,6 +7,8 @@
 1. [**PROJETO_VISION_PARA_CLAUDE.md**](docs/PROJETO_VISION_PARA_CLAUDE.md) — finalidade, histórico, entregas reais, experimentos, limitações, regras de privacidade e instruções para o Claude.
 2. [**ARQUITETURA_VISION.md**](docs/ARQUITETURA_VISION.md) — arquitetura de captura existente, desenho proposto do processamento noturno, contratos, riscos, testes e marcos de implementação.
 
+**Atualização (passo 1 do plano pós-pesquisa):** versão **0.5.1** acrescenta ao JSON de diagnóstico os campos que faltavam (ISO analógico máximo, níveis do torch, RAW, tonemap/edge/hot pixel, chaves de sessão, combinações de streams, extensões GL/EGL, Vulkan, OpenCL). Nenhuma mudança no caminho de gravação. Procedimento e estado em [docs/PASSO_01_DIAGNOSTICO_AMPLIADO.md](docs/PASSO_01_DIAGNOSTICO_AMPLIADO.md); pesquisa em [reports/Visão noturna Redmi 15C.md](reports/Visão%20noturna%20Redmi%2015C.md).
+
 **Situação de desenvolvimento:** o **Lab 0.5 está implementado e foi testado fisicamente** em gravações do Redmi 15C, com diagnóstico Camera2 e dados de movimento. O **Vision final de processamento noturno ainda não foi implementado**. Próxima etapa: PoC de acesso a quadros YUV e processamento conservador com fallback do MP4 atual, não uma nova rodada extensa de coleta antes de mudar o software.
 
 
@@ -62,7 +64,7 @@ Os testes anteriores confirmaram captura manual de **ISO 6400/exposição 66 ms/
 1. Abra [Actions do Vision](https://github.com/vitorsantana1574/Vision/actions).
 2. Selecione **Vision Lab - build APK**, confira que a última execução esteja verde.
 3. Abra **Artifacts > VisionLab-debug-APK**, baixe o ZIP e extraia `app-debug.apk`.
-4. Instale no Redmi 15C. A tela inicial deve mostrar **VISION / Lab 0.5** e o seletor FPS deve conter **10, 15, 20, 24, 30**. No diagnóstico JSON, confira `appVersion: 0.5.0`. Em `motionSamples`, procure `rotation_step_deg`; essa leitura do sensor virtual foi obtida e documentada no Redmi 15C.
+4. Instale no Redmi 15C. A tela inicial deve mostrar **VISION / Lab 0.5.1** e o seletor FPS deve conter **10, 15, 20, 24, 30**. No diagnóstico JSON, confira `appVersion: 0.5.1` e `diagnosticSchema: 2`. Em `motionSamples`, procure `rotation_step_deg`; essa leitura do sensor virtual foi obtida e documentada no Redmi 15C.
 5. **Caso a instalação como atualização falhe:** o GitHub pode assinar cada build debug com uma chave distinta. Exporte os relatórios antigos, desinstale somente o Lab anterior e instale o novo. Os vídeos e fotos na Galeria devem continuar armazenados.
 
 **Android:** mínimo API 35, compilado com Android SDK 35, Java 17, Gradle 8.9; testado em CI com compilação e Android Lint, **sem teste instrumentado no Redmi 15C**.

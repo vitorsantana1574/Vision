@@ -85,6 +85,11 @@ Plano mínimo: (a) isolar a captura atual mantendo fallback; (b) criar pipeline 
 
 No primeiro protótipo, o objetivo não é uma imagem espetacular artificial: é **ganho verificável em detalhe útil** sem criar objetos e sem degradar movimento, FPS ou gravação. Usar os dados ESC01/ESC02 como referência histórica e executar novos testes A/B após instalar o algoritmo. Ver responsabilidades e riscos técnicos em [ARQUITETURA_VISION.md](ARQUITETURA_VISION.md).
 
+## 6.1 Atualização após a pesquisa de dezembro/2026
+
+- Pesquisa do aparelho e plano priorizado de 10 passos: [reports/Visão noturna Redmi 15C.md](../reports/Visão%20noturna%20Redmi%2015C.md). Achados principais: Redmi 15C **4G** com Helio G81-Ultra / Mali-G52 MC2; sensor provável Samsung S5KJNS (inferido, confirmar); saída Camera2 até 2560×1920; o novo M1 passa a ser gravação GL pass-through (PRIV → SurfaceTexture → GLES → MediaCodec/MediaMuxer).
+- **Passo 1 (implementado, não testado no aparelho):** diagnóstico ampliado na versão 0.5.1. Detalhes e procedimento: [PASSO_01_DIAGNOSTICO_AMPLIADO.md](PASSO_01_DIAGNOSTICO_AMPLIADO.md).
+
 ## 7. Referências internas para retomada
 
 - [README atual](../README.md)
