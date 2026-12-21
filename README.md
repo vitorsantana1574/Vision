@@ -1,28 +1,46 @@
-# Vision Lab 0.5 | Diagnóstico dinâmico para Redmi 15C
+# Vision 0.6 | Gravador noturno para Redmi 15C
+
+Aplicativo pessoal, **offline**, para **gravar vídeo no escuro com o celular na mão e em movimento**. Sem internet, sem microfone, sem localização.
+
+## Como usar (versão 0.6)
+
+1. Abra o **Vision**. A imagem da câmera ocupa a tela.
+2. Toque no **botão vermelho** para gravar; toque de novo para parar. O vídeo vai para a Galeria, em **Movies/Vision**.
+3. **Filtro noturno**: *Normal* (padrão) clareia e limpa o chuvisco; *Forte* limpa mais, para lugares muito escuros; *Desligado* grava sem processamento.
+4. **Segure o dedo na imagem** para ver como ela seria sem o filtro.
+5. **Lanterna**: no escuro total nenhum filtro cria imagem; o aviso vermelho "Luz insuficiente" indica quando ligar.
+6. **Movimento rápido**: grava a 30 quadros/s (mais nítido ao virar rápido, porém mais escuro). Desligado = 24 quadros/s, o melhor equilíbrio medido nos testes.
+7. Menu **⋮**: *Como usar*, *Exportar relatório técnico (JSON)* e *Modo laboratório* (o diagnóstico antigo 0.5, mantido como referência e plano B).
+
+## O que a versão 0.6 faz (implementado no código)
+
+Processamento em tempo real na GPU (OpenGL ES 3, anunciado como 3.2 no Redmi 15C), aplicado à prévia **e ao MP4**:
+
+- **Redução de ruído temporal com compensação de movimento**: junta vários quadros seguidos; o deslocamento da mão é medido a cada quadro e o histórico é realinhado antes da média. Onde algo se move de verdade, o filtro usa o quadro atual (sem rastro/fantasma).
+- **Redução de ruído espacial** que preserva bordas, mais forte nas áreas em movimento; limpeza extra das manchas coloridas.
+- **Ganho digital automático e suave** (até 4× no Normal, 8× no Forte), nível de preto e compressão de luzes fortes.
+- **Indicador de luz** baseado nos limites medidos nos testes ESC01/ESC02.
+- Câmera em **24 FPS automáticos** (exposição ~41,7 ms medida no Lab 0.4/0.5), foco contínuo de vídeo, lanterna opcional; gravação **H.264 720p, 8 Mbps, sem áudio**.
+- Proteções: se o celular esquentar, o filtro Forte cai para Normal e, em temperatura crítica, a gravação é encerrada e salva; se o celular não acompanhar o Forte, o app muda sozinho para Normal; MP4 com falha é descartado, nunca fica corrompido na Galeria.
+
+Detalhes técnicos, simulação e plano de teste: [**docs/VISION_0_6_NOTURNO.md**](docs/VISION_0_6_NOTURNO.md).
+
+**Situação:** compila, passa nos testes automáticos e no lint; o algoritmo foi validado em simulação. **Ainda não foi testado no Redmi 15C** — o primeiro teste físico é o próximo passo.
+
+**Não faz:** enxergar sem nenhuma luz chegando ao sensor, IA que "inventa" detalhes, estabilização de imagem, áudio, gravação em segundo plano, infravermelho.
 
 ## Documentação para Claude e continuidade do projeto
 
-**Começar por estes dois documentos (atualizados em 06/12/2026):**
+1. [**PROJETO_VISION_PARA_CLAUDE.md**](docs/PROJETO_VISION_PARA_CLAUDE.md) — finalidade, histórico, experimentos, limitações, regras de privacidade.
+2. [**ARQUITETURA_VISION.md**](docs/ARQUITETURA_VISION.md) — arquitetura de captura, desenho do processamento noturno, riscos e marcos.
+3. [**VISION_0_6_NOTURNO.md**](docs/VISION_0_6_NOTURNO.md) — o que a 0.6 implementa, como foi verificado e como testar no aparelho.
 
-1. [**PROJETO_VISION_PARA_CLAUDE.md**](docs/PROJETO_VISION_PARA_CLAUDE.md) — finalidade, histórico, entregas reais, experimentos, limitações, regras de privacidade e instruções para o Claude.
-2. [**ARQUITETURA_VISION.md**](docs/ARQUITETURA_VISION.md) — arquitetura de captura existente, desenho proposto do processamento noturno, contratos, riscos, testes e marcos de implementação.
+## Modo laboratório (Lab 0.5, mantido dentro do app)
 
-**Situação de desenvolvimento:** o **Lab 0.5 está implementado e foi testado fisicamente** em gravações do Redmi 15C, com diagnóstico Camera2 e dados de movimento. O **Vision final de processamento noturno ainda não foi implementado**. Próxima etapa: PoC de acesso a quadros YUV e processamento conservador com fallback do MP4 atual, não uma nova rodada extensa de coleta antes de mudar o software.
-
-
-Aplicativo pessoal, **offline**, para avaliar **vídeos noturnos com o Redmi 15C em movimento**. O objetivo é decidir o melhor sensor FPS/ISO/exposição/resolução/codec antes de desenvolver o processamento de vídeo do Vision.
-
-## O que está implementado
 - Câmera **traseira** via Camera2, prévia e captura JPEG.
-- MP4 **sem áudio** com seletor **720p / 1080p**, **H.264 / HEVC**, **10 / 15 / 20 / 24 / 30 FPS**.
-- Telemetria por vídeo: nome, versão do aplicativo, configuração solicitada, ISO, exposição, FPS do sensor, estados de AE/AF/AWB, distância de foco (se reportada), contagem de quadros e movimento (giroscópio/acelerômetro ou **mudança relativa de orientação por sensor de rotação**, quando disponíveis).
-- Perfis **Automático** e **Manual** (ISO/exposição; limita exposição ao tempo por quadro em vídeo).
-- Indicador de ISO, exposição e FPS estimado durante captura.
-- Registro da configuração solicitada ao iniciar cada vídeo, duração, estado térmico inicial/final, amostras de foco/AE/AF e movimento em JSON; CSV inclui campos de foco e identificação de gravação.
-- Fotos e vídeos na Galeria em `Pictures/VisionLab` e `Movies/VisionLab`.
-- Diagnóstico com limites de ISO/exposição, tamanhos, codecs e suporte informado pela Camera2.
-
-**Não implementado:** processamento noturno/IA, redução temporal própria, estabilização, gravação em background, áudio, controle manual de foco, captura infravermelha. Os perfis chamados **Detalhes** e **Movimento** ainda não possuem tratamento de imagem diferente; para o diagnóstico use **Automático** ou **Manual**.
+- MP4 **sem áudio** com seletor **720p / 1080p**, **H.264 / HEVC**, **10 / 15 / 20 / 24 / 30 FPS**; perfis **Automático** e **Manual** (ISO/exposição).
+- Telemetria por vídeo (ISO, exposição, FPS do sensor, AE/AF/AWB, foco, movimento, estado térmico) exportável em JSON/CSV.
+- Fotos e vídeos em `Pictures/VisionLab` e `Movies/VisionLab`.
 
 ## Registros permanentes de testes
 
@@ -59,11 +77,9 @@ Os testes anteriores confirmaram captura manual de **ISO 6400/exposição 66 ms/
 
 ## Obter e instalar o APK
 
-1. Abra [Actions do Vision](https://github.com/vitorsantana1574/Vision/actions).
-2. Selecione **Vision Lab - build APK**, confira que a última execução esteja verde.
-3. Abra **Artifacts > VisionLab-debug-APK**, baixe o ZIP e extraia `app-debug.apk`.
-4. Instale no Redmi 15C. A tela inicial deve mostrar **VISION / Lab 0.5** e o seletor FPS deve conter **10, 15, 20, 24, 30**. No diagnóstico JSON, confira `appVersion: 0.5.0`. Em `motionSamples`, procure `rotation_step_deg`; essa leitura do sensor virtual foi obtida e documentada no Redmi 15C.
-5. **Caso a instalação como atualização falhe:** o GitHub pode assinar cada build debug com uma chave distinta. Exporte os relatórios antigos, desinstale somente o Lab anterior e instale o novo. Os vídeos e fotos na Galeria devem continuar armazenados.
+1. Abra [Releases do Vision](https://github.com/vitorsantana1574/Vision/releases) e baixe o APK mais recente no celular (ou, em [Actions](https://github.com/vitorsantana1574/Vision/actions), **Vision Lab - build APK > Artifacts > VisionLab-debug-APK**, e extraia `app-debug.apk`).
+2. Toque no arquivo baixado e permita instalar. O ícone se chama **Vision**; no relatório JSON confira `appVersion: 0.6.0`.
+3. **Caso a instalação como atualização falhe:** cada build de teste pode ter uma assinatura diferente. Exporte relatórios que queira guardar, desinstale somente o app antigo e instale o novo. Os vídeos e fotos na Galeria continuam guardados.
 
 **Android:** mínimo API 35, compilado com Android SDK 35, Java 17, Gradle 8.9; testado em CI com compilação e Android Lint, **sem teste instrumentado no Redmi 15C**.
 

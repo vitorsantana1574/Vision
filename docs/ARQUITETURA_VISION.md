@@ -1,5 +1,7 @@
 # Vision — arquitetura técnica verificada e arquitetura proposta
 
+> **Atualização 21/12/2026 — Vision 0.6:** os marcos **M1 a M4** (entrada de quadros, análise de sinal, prévia processada, denoise temporal com compensação de movimento e MP4 processado via MediaCodec/MediaMuxer) foram **implementados no código**, com processamento em GPU (OpenGL ES 3) em vez de YUV na CPU. Verificados por compilação, testes, lint e simulação; **ainda não testados no Redmi 15C**. Detalhes em [VISION_0_6_NOTURNO.md](VISION_0_6_NOTURNO.md). O texto abaixo é preservado como estava em 06/12/2026.
+
 > **Atualizado em 06/12/2026.** Documento de engenharia para continuidade com o **Claude** ou outra LLM. **As seções "atual" são verificadas no código da branch main; as seções "proposta" não são funcionalidades existentes.** Visão geral/histórico em [PROJETO_VISION_PARA_CLAUDE.md](PROJETO_VISION_PARA_CLAUDE.md).
 
 ## 1. Resumo arquitetural

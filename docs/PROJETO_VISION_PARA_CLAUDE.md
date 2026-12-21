@@ -1,5 +1,7 @@
 # Vision — visão geral, histórico e passagem de contexto para o Claude
 
+> **Atualização 21/12/2026 — Vision 0.6:** os marcos **M1 a M4** (entrada de quadros, análise de sinal, prévia processada, denoise temporal com compensação de movimento e MP4 processado via MediaCodec/MediaMuxer) foram **implementados no código**, com processamento em GPU (OpenGL ES 3) em vez de YUV na CPU. Verificados por compilação, testes, lint e simulação; **ainda não testados no Redmi 15C**. Detalhes em [VISION_0_6_NOTURNO.md](VISION_0_6_NOTURNO.md). O texto abaixo é preservado como estava em 06/12/2026.
+
 > **Estado verificado no código e nos relatórios do GitHub em 06/12/2026.** Este documento é o ponto de entrada para outra LLM continuar o projeto. Leia junto com [ARQUITETURA_VISION.md](ARQUITETURA_VISION.md). Os relatórios técnicos são a fonte dos números; este arquivo não substitui os dados originais já analisados.
 
 ## 1. O que é o Vision
