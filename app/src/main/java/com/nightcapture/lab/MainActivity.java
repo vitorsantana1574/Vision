@@ -3,33 +3,30 @@ package com.nightcapture.lab;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ContentValues;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.graphics.SurfaceTexture;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Environment;
 import android.os.Handler;
-import android.os.HandlerThread;
+import android.os.IBinder;
 import android.os.Looper;
-import android.os.ParcelFileDescriptor;
-import android.os.PowerManager;
 import android.os.SystemClock;
-import android.hardware.Sensor;
-import android.hardware.SensorEvent;
-import android.hardware.SensorEventListener;
-import android.hardware.SensorManager;
-import android.provider.MediaStore;
+import android.provider.Settings;
+import android.view.GestureDetector;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -37,89 +34,62 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
-import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
- * Vision night recorder: one screen, one big record button. Frames go
- * camera -> NightRenderer (GPU night processing) -> screen + MP4.
- * The original diagnostic Lab stays available from the menu.
+ * Vision 0.8: simple recorder. The video goes straight from the camera to the
+ * hardware encoder (RecorderService / CaptureEngine); this screen only shows a
+ * preview and the controls. Volume-down starts and stops a recording, "Tela
+ * preta" hides everything while recording, "Pronto" keeps it ready after
+ * leaving the app.
  */
-public final class MainActivity extends Activity
-        implements NightRenderer.Listener, NightCamera.Callback, NightCamera.Scene, SensorEventListener {
-    private static final int REQ_CAMERA = 201, REQ_EXPORT = 202;
-    private static final int GREEN = 0xff7be0a6, AMBER = 0xffffc25c, RED = 0xffff5b5b, TEXT = 0xffe9eef4;
+public final class MainActivity extends Activity implements RecorderService.Ui {
+    private static final int REQ_PERMISSIONS = 301, REQ_EXPORT = 302;
+    private static final int RED = 0xffff5b5b, TEXT = 0xffe9eef4, BLUE = 0xff2f6df6, AMBER = 0xffd9a400;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private HandlerThread cameraThread;
-    private NightCamera camera;
-    private NightRenderer renderer;
-    private SurfaceTexture inputTexture;
     private SharedPreferences prefs;
-    private PowerManager power;
+    private RecorderService service;
+    private boolean started = false;
 
     private SurfaceView preview;
-    private TextView lightChip, hud, timer, compareLabel, hint;
-    private Button[] levelButtons;
-    private Button torchButton, fpsButton;
+    private TextView status, hud, timer;
+    private Button brightButton, torchButton, readyButton, blackButton;
     private View recordInner;
-    private FrameLayout recordButton;
-
-    private int level, fps;
-    private boolean torch = false, resumed = false, cameraOpen = false;
-
-    private boolean recording = false, stopping = false;
-    private Uri recordingUri;
-    private ParcelFileDescriptor recordingFile;
-    private String recordingName;
-    private long recordingStartMs;
-    private int iso = -1;
-    private double exposureMs = -1;
-
-    // Per-recording metrics for the technical report.
-    private final JSONArray sessions = new JSONArray();
-    private final JSONArray events = new JSONArray();
-    private double sumFps, sumProcess, sumGain;
-    private int statCount, noLightCount, lowLightCount;
-    private int startThermal;
-    private long slowSinceMs = 0;
+    private FrameLayout recordButton, blackScreen;
+    private boolean black = false;
     private String pendingExport;
-    private SensorManager sensors;
-    private Sensor rotationSensor;
-    private float[] prevRotation;
-    private long prevRotationNs;
-    private volatile float sensorMotionPx = 0f;
-    private float pixelsPerDegree = 19f;
-    private double sumExposureMs, sumIso, sumMotion;
-    private int infoCount, slowSeconds;
-    private boolean liteDuringRecording;
-    private final PowerManager.OnThermalStatusChangedListener thermalListener = this::onThermal;
+
+    private final ServiceConnection connection = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+            service = ((RecorderService.LocalBinder) binder).service();
+            service.attach(MainActivity.this);
+            if (started) service.setVisible(true);
+            if (preview.getHolder().getSurface().isValid()) {
+                android.graphics.Rect r = preview.getHolder().getSurfaceFrame();
+                service.setPreviewWindow(preview.getHolder().getSurface(), r.width(), r.height());
+            }
+            service.setPreviewDrawing(!black);
+            refresh();
+        }
+        @Override public void onServiceDisconnected(ComponentName name) { service = null; }
+    };
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("vision", MODE_PRIVATE);
-        level = prefs.getInt("level", NightRenderer.LEVEL_NORMAL);
-        fps = prefs.getInt("fps", 24);
-        power = (PowerManager) getSystemService(POWER_SERVICE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         buildInterface();
-
-        cameraThread = new HandlerThread("vision-camera");
-        cameraThread.start();
-        camera = new NightCamera(this, new Handler(cameraThread.getLooper()), this, this);
-        sensors = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
-        if (sensors != null) rotationSensor = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
-        renderer = new NightRenderer(this, NightCamera.BUFFER.getWidth(), NightCamera.BUFFER.getHeight());
-        renderer.setLevel(level);
-        renderer.start();
-        if (power != null) power.addThermalStatusListener(getMainExecutor(), thermalListener);
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+        List<String> missing = new ArrayList<>();
+        for (String p : new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS})
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) missing.add(p);
+        if (!missing.isEmpty()) requestPermissions(missing.toArray(new String[0]), REQ_PERMISSIONS);
+        bindService(new Intent(this, RecorderService.class), connection, BIND_AUTO_CREATE);
     }
 
     // ---------------------------------------------------------------- interface
@@ -146,12 +116,12 @@ public final class MainActivity extends Activity
         Button b = new Button(this);
         b.setText(text);
         b.setAllCaps(false);
-        b.setTextSize(15);
+        b.setTextSize(14);
         b.setTextColor(TEXT);
         b.setMinHeight(dp(44));
         b.setMinimumHeight(dp(44));
         b.setStateListAnimator(null);
-        b.setPadding(dp(14), 0, dp(14), 0);
+        b.setPadding(dp(10), 0, dp(10), 0);
         return b;
     }
 
@@ -163,29 +133,14 @@ public final class MainActivity extends Activity
         preview.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder h) { }
             @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) {
-                // Draw the preview at video resolution; the display hardware scales it for free.
                 if (w > 760) { h.setFixedSize(720, Math.round(720f * hh / w)); return; }
-                renderer.setDisplay(h.getSurface(), w, hh);
+                if (service != null) service.setPreviewWindow(h.getSurface(), w, hh);
             }
-            @Override public void surfaceDestroyed(SurfaceHolder h) { renderer.clearDisplay(); }
+            @Override public void surfaceDestroyed(SurfaceHolder h) { if (service != null) service.clearPreviewWindow(); }
         });
-        preview.setContentDescription("Prévia da câmera. Segure para ver a imagem original sem filtro.");
-        preview.setOnTouchListener((v, e) -> {
-            int a = e.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) setCompare(true);
-            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { setCompare(false); v.performClick(); }
-            return true;
-        });
+        preview.setContentDescription("Prévia da câmera");
         root.addView(preview, new FrameLayout.LayoutParams(-1, -1));
 
-        compareLabel = label(15, 0xffffffff);
-        compareLabel.setText("ORIGINAL · sem filtro");
-        compareLabel.setBackground(pill(0xaa000000, 0));
-        compareLabel.setPadding(dp(14), dp(6), dp(14), dp(6));
-        compareLabel.setVisibility(View.GONE);
-        root.addView(compareLabel, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-
-        // Top bar
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(16), dp(8), dp(12), dp(8));
@@ -207,39 +162,30 @@ public final class MainActivity extends Activity
         menu.setOnClickListener(this::showMenu);
         row.addView(menu);
         top.addView(row);
-        lightChip = label(14, TEXT);
-        lightChip.setPadding(0, dp(2), 0, dp(2));
-        lightChip.setText("Abrindo a câmera…");
-        top.addView(lightChip);
+        status = label(14, TEXT);
+        status.setText("Abrindo a câmera…");
+        top.addView(status);
         hud = label(11, 0xaaffffff);
         hud.setTypeface(Typeface.MONOSPACE);
         top.addView(hud);
         root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
-        // Bottom controls
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setGravity(Gravity.CENTER_HORIZONTAL);
-        bottom.setPadding(dp(12), dp(10), dp(12), dp(12));
         bottom.setBackgroundColor(0x88000000);
 
-        TextView levelTitle = label(13, 0xccffffff);
-        levelTitle.setText("Filtro noturno");
-        bottom.addView(levelTitle);
-        LinearLayout levels = new LinearLayout(this);
-        levels.setGravity(Gravity.CENTER);
-        String[] names = {"Desligado", "Normal", "Forte"};
-        levelButtons = new Button[3];
-        for (int i = 0; i < 3; i++) {
-            final int value = i;
-            Button b = chip(names[i]);
-            b.setOnClickListener(v -> selectLevel(value, true));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1f);
-            lp.setMargins(dp(4), dp(6), dp(4), dp(6));
-            levels.addView(b, lp);
-            levelButtons[i] = b;
-        }
-        bottom.addView(levels, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout chips = new LinearLayout(this);
+        chips.setGravity(Gravity.CENTER);
+        brightButton = chip("");
+        brightButton.setOnClickListener(v -> cycleBright());
+        readyButton = chip("");
+        readyButton.setOnClickListener(v -> toggleReady());
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        cp.setMargins(dp(4), dp(4), dp(4), dp(4));
+        chips.addView(brightButton, cp);
+        chips.addView(readyButton, new LinearLayout.LayoutParams(cp));
+        bottom.addView(chips, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER_VERTICAL);
@@ -247,31 +193,40 @@ public final class MainActivity extends Activity
         torchButton = chip("Lanterna");
         torchButton.setOnClickListener(v -> toggleTorch());
         actions.addView(torchButton, new LinearLayout.LayoutParams(0, dp(48), 1f));
-
         recordButton = new FrameLayout(this);
         GradientDrawable ring = new GradientDrawable();
         ring.setShape(GradientDrawable.OVAL);
         ring.setStroke(dp(4), 0xffffffff);
-        ring.setColor(0x00000000);
         recordButton.setBackground(ring);
         recordInner = new View(this);
         recordButton.addView(recordInner, new FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER));
-        recordButton.setContentDescription("Gravar vídeo");
-        recordButton.setOnClickListener(v -> { if (recording) stopRecording(); else startRecording(); });
+        recordButton.setOnClickListener(v -> { if (service != null) service.toggleRecording("botao"); });
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(dp(78), dp(78));
         rp.setMargins(dp(18), 0, dp(18), 0);
         actions.addView(recordButton, rp);
-
-        fpsButton = chip("");
-        fpsButton.setOnClickListener(v -> toggleFps());
-        actions.addView(fpsButton, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        blackButton = chip("Tela preta");
+        blackButton.setOnClickListener(v -> setBlack(true));
+        actions.addView(blackButton, new LinearLayout.LayoutParams(0, dp(48), 1f));
         bottom.addView(actions, new LinearLayout.LayoutParams(-1, -2));
-
-        hint = label(12, 0x99ffffff);
+        TextView hint = label(12, 0x99ffffff);
         hint.setGravity(Gravity.CENTER);
-        hint.setText("Segure a tela para comparar com o original");
+        hint.setText("Volume para baixo também grava e para");
         bottom.addView(hint);
         root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
+        // Discreet mode: everything black, minimum brightness. Double tap or Back to leave.
+        blackScreen = new FrameLayout(this);
+        blackScreen.setBackgroundColor(0xff000000);
+        blackScreen.setVisibility(View.GONE);
+        TextView blackHint = label(12, 0x33ffffff);
+        blackHint.setText("toque 2× para voltar");
+        blackScreen.addView(blackHint, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        GestureDetector detector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDoubleTap(MotionEvent e) { setBlack(false); return true; }
+            @Override public boolean onDown(MotionEvent e) { return true; }
+        });
+        blackScreen.setOnTouchListener((v, e) -> { detector.onTouchEvent(e); if (e.getAction() == MotionEvent.ACTION_UP) v.performClick(); return true; });
+        root.addView(blackScreen, new FrameLayout.LayoutParams(-1, -1));
 
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -280,355 +235,203 @@ public final class MainActivity extends Activity
             return insets;
         });
         setContentView(root);
-        refreshControls();
+        refresh();
     }
 
-    private void refreshControls() {
-        for (int i = 0; i < levelButtons.length; i++)
-            levelButtons[i].setBackground(i == level ? pill(0xff2f6df6, 0) : pill(0x33ffffff, 0x55ffffff));
+    private void refresh() {
+        boolean rec = service != null && service.isRecording();
+        boolean armed = service != null && service.isArmed();
+        int bright = prefs.getInt("brighten", 1);
+        brightButton.setText(bright == 0 ? "Clarear: não" : bright == 1 ? "Clarear: leve" : "Clarear: forte");
+        brightButton.setBackground(bright > 0 ? pill(BLUE, 0) : pill(0x33ffffff, 0x55ffffff));
+        readyButton.setText(armed ? "Pronto: ligado" : "Pronto: desligado");
+        readyButton.setBackground(armed ? pill(0xff2e9e5b, 0) : pill(0x33ffffff, 0x55ffffff));
+        boolean torch = prefs.getBoolean("torchOn", false);
         torchButton.setText(torch ? "Lanterna ✓" : "Lanterna");
-        torchButton.setBackground(torch ? pill(0xffd9a400, 0) : pill(0x33ffffff, 0x55ffffff));
-        fpsButton.setText(fps == 30 ? "Movimento rápido ✓" : "Movimento rápido");
-        fpsButton.setBackground(fps == 30 ? pill(0xff2f6df6, 0) : pill(0x33ffffff, 0x55ffffff));
-        fpsButton.setEnabled(!recording);
-        fpsButton.setAlpha(recording ? 0.5f : 1f);
+        torchButton.setBackground(torch ? pill(AMBER, 0) : pill(0x33ffffff, 0x55ffffff));
+        blackButton.setBackground(pill(0x33ffffff, 0x55ffffff));
         GradientDrawable inner = new GradientDrawable();
         inner.setColor(RED);
-        if (recording) inner.setCornerRadius(dp(8)); else inner.setShape(GradientDrawable.OVAL);
+        if (rec) inner.setCornerRadius(dp(8)); else inner.setShape(GradientDrawable.OVAL);
         recordInner.setBackground(inner);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) recordInner.getLayoutParams();
-        lp.width = lp.height = dp(recording ? 30 : 58);
+        lp.width = lp.height = dp(rec ? 30 : 58);
         recordInner.setLayoutParams(lp);
-        recordButton.setContentDescription(recording ? "Parar gravação" : "Gravar vídeo");
-        recordButton.setAlpha(stopping ? 0.4f : 1f);
-        hint.setText(level == NightRenderer.LEVEL_OFF ? "Filtro desligado: grava a imagem da câmera como ela vem"
-                : "Segure a tela para comparar com o original");
+        recordButton.setContentDescription(rec ? "Parar gravação" : "Gravar vídeo");
+        String fmt = (prefs.getBoolean("fullHd", true) ? "1080p" : "720p") + " · " + prefs.getInt("fps", 24) + " fps"
+                + (prefs.getBoolean("audio", true) ? " · som" : " · sem som");
+        if (service == null || !service.isCameraOpen()) status.setText("Abrindo a câmera…");
+        else if (rec) status.setText("● Gravando · pode apagar a tela · " + fmt);
+        else status.setText((armed ? "Pronto (funciona fora do app) · " : "Pronto para gravar · ") + fmt);
+        ui.removeCallbacks(tick);
+        if (rec) ui.post(tick); else timer.setText("");
     }
 
-    private void selectLevel(int value, boolean byUser) {
-        level = value;
-        prefs.edit().putInt("level", value).apply();
-        renderer.setLevel(value);
-        refreshControls();
-        if (byUser) { renderer.setLite(false); log("level", String.valueOf(value)); }
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (service == null || !service.isRecording()) { timer.setText(""); return; }
+            long s = (SystemClock.elapsedRealtime() - service.recordStartMs()) / 1000;
+            timer.setText(String.format(Locale.US, "● %02d:%02d", s / 60, s % 60));
+            ui.postDelayed(this, 500);
+        }
+    };
+
+    private void cycleBright() {
+        int b = (prefs.getInt("brighten", 1) + 1) % 3;
+        prefs.edit().putInt("brighten", b).apply();
+        if (service != null) service.reloadSettings();
+        refresh();
     }
 
     private void toggleTorch() {
-        if (!cameraOpen) return;
-        if (!camera.hasFlash()) { toast("Este celular não informou lanterna para a câmera traseira."); return; }
-        torch = !torch;
-        camera.setTorch(torch);
-        log("torch", String.valueOf(torch));
-        refreshControls();
+        if (service == null) return;
+        if (!service.hasFlash()) { toast("Lanterna indisponível."); return; }
+        service.setTorch(!prefs.getBoolean("torchOn", false));
+        refresh();
     }
 
-    private void toggleFps() {
-        if (recording) return;
-        fps = fps == 30 ? 24 : 30;
-        prefs.edit().putInt("fps", fps).apply();
-        if (cameraOpen) camera.setFps(fps);
-        toast(fps == 30 ? "30 FPS: movimento mais nítido, imagem um pouco mais escura."
-                : "24 FPS: mais luz por quadro (recomendado no escuro).");
-        refreshControls();
+    private void toggleReady() {
+        if (service == null) return;
+        boolean next = !service.isArmed();
+        service.setArmed(next);
+        if (next) toast("Pronto: pode sair do app ou apagar a tela. Volume para baixo grava. Para desligar, use a notificação.");
+        refresh();
     }
 
-    private void setCompare(boolean on) {
-        boolean show = on && level != NightRenderer.LEVEL_OFF;
-        renderer.setCompare(show);
-        compareLabel.setVisibility(show ? View.VISIBLE : View.GONE);
+    private void setBlack(boolean on) {
+        black = on;
+        blackScreen.setVisibility(on ? View.VISIBLE : View.GONE);
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = on ? 0.0f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        getWindow().setAttributes(lp);
+        WindowInsetsController c = getWindow().getInsetsController();
+        if (c != null) {
+            if (on) {
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.hide(WindowInsets.Type.systemBars());
+            } else c.show(WindowInsets.Type.systemBars());
+        }
+        if (service != null) service.setPreviewDrawing(!on);
     }
+
+    // ---------------------------------------------------------------- keys
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN && prefs.getBoolean("volumeKey", true) && service != null) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                ReportStore.get(this).event("volume_key_app", black ? "tela_preta" : "tela_normal");
+                service.toggleRecording(black ? "volume_tela_preta" : "volume_app");
+            }
+            return true;
+        }
+        if (black && e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (e.getAction() == KeyEvent.ACTION_UP) setBlack(false);
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    // ---------------------------------------------------------------- menu
 
     private void showMenu(View anchor) {
+        boolean rec = service != null && service.isRecording();
         PopupMenu m = new PopupMenu(this, anchor);
-        m.getMenu().add(0, 1, 0, "Como usar");
-        m.getMenu().add(0, 2, 1, "Exportar relatório técnico (JSON)");
-        m.getMenu().add(0, 3, 2, "Modo laboratório (diagnóstico)");
+        Menu menu = m.getMenu();
+        menu.add(0, 1, 0, "Como usar");
+        menu.add(0, 2, 0, "Qualidade: " + (prefs.getBoolean("fullHd", true) ? "1080p" : "720p")).setEnabled(!rec);
+        menu.add(0, 3, 0, "Quadros: " + prefs.getInt("fps", 24) + " por segundo").setEnabled(!rec);
+        menu.add(0, 4, 0, "Som: " + (prefs.getBoolean("audio", true) ? "ligado" : "desligado")).setEnabled(!rec);
+        menu.add(0, 5, 0, "Botão de volume: " + (prefs.getBoolean("volumeKey", true) ? "ligado" : "desligado"));
+        menu.add(0, 6, 0, "Vibrar ao gravar/parar: " + (prefs.getBoolean("vibrate", true) ? "sim" : "não"));
+        menu.add(0, 7, 0, "Nitidez em movimento: " + (prefs.getBoolean("motionSharp", true) ? "ligada" : "desligada"));
+        int nr = prefs.getInt("noise", 1);
+        menu.add(0, 8, 0, "Limpeza do chip: " + (nr == 0 ? "padrão" : nr == 1 ? "alta" : "alta + 3DNR (teste)"));
+        menu.add(0, 9, 0, "Exportar relatório (" + ReportStore.get(this).sessionCount() + " gravações)");
+        menu.add(0, 10, 0, "Limpar relatório");
+        menu.add(0, 11, 0, "Preparar o celular Xiaomi");
+        menu.add(0, 12, 0, "Filtro ao vivo (antigo, experimental)").setEnabled(!rec && (service == null || !service.isArmed()));
+        menu.add(0, 13, 0, "Modo laboratório").setEnabled(!rec && (service == null || !service.isArmed()));
         m.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == 1) showHelp();
-            else if (item.getItemId() == 2) exportReport();
-            else if (item.getItemId() == 3) {
-                if (recording) toast("Pare a gravação primeiro.");
-                else startActivity(new Intent(this, LabActivity.class));
+            switch (item.getItemId()) {
+                case 1: showHelp(); break;
+                case 2: flip("fullHd", true); break;
+                case 3: prefs.edit().putInt("fps", prefs.getInt("fps", 24) == 24 ? 30 : 24).apply(); settingsChanged(); break;
+                case 4: flip("audio", true); break;
+                case 5: flip("volumeKey", true); break;
+                case 6: flip("vibrate", true); break;
+                case 7: flip("motionSharp", true); break;
+                case 8: prefs.edit().putInt("noise", (nr + 1) % 3).apply(); settingsChanged(); break;
+                case 9: exportReport(); break;
+                case 10: confirmClear(); break;
+                case 11: showXiaomiSetup(); break;
+                case 12: startActivity(new Intent(this, LiveFilterActivity.class)); break;
+                case 13: startActivity(new Intent(this, LabActivity.class)); break;
+                default: return false;
             }
             return true;
         });
         m.show();
     }
 
+    private void flip(String key, boolean def) {
+        prefs.edit().putBoolean(key, !prefs.getBoolean(key, def)).apply();
+        settingsChanged();
+    }
+
+    private void settingsChanged() {
+        ReportStore.get(this).event("settings", prefs.getAll().toString());
+        if (service != null) service.reloadSettings();
+        refresh();
+    }
+
     private void showHelp() {
         new AlertDialog.Builder(this)
-                .setTitle("Como usar o Vision")
-                .setMessage("• Toque no botão vermelho para gravar e toque de novo para parar. O vídeo vai para a Galeria, pasta Movies/Vision.\n\n"
-                        + "• Filtro noturno:\n   Normal: clareia e limpa o chuvisco sem borrar o movimento.\n   Forte: limpa mais, para lugares bem escuros. Pode deixar um leve rastro em movimentos muito rápidos.\n   Desligado: grava sem processamento.\n\n"
-                        + "• Segure o dedo na imagem para ver como ela seria sem o filtro.\n\n"
-                        + "• Movimento rápido: grava a 30 quadros por segundo. Fica mais nítido ao correr ou virar rápido, mas entra menos luz. No escuro, deixe desligado (24 quadros).\n\n"
-                        + "• Lanterna: no escuro total nenhum filtro consegue criar imagem, porque a câmera não recebe luz. A lanterna resolve.\n\n"
-                        + "• O app não usa internet, microfone nem localização.")
-                .setPositiveButton("Entendi", null)
-                .show();
+                .setTitle("Como usar")
+                .setMessage("• Botão vermelho ou VOLUME PARA BAIXO: começa e para a gravação.\n\n"
+                        + "• Tela preta: deixa a tela toda escura enquanto grava. Toque 2× (ou Voltar) para sair.\n\n"
+                        + "• Pronto: o Vision continua pronto depois que você sai do app ou apaga a tela. "
+                        + "Aí o volume para baixo e a notificação gravam e param. O celular vibra 1× ao começar e 2× ao parar.\n\n"
+                        + "• A gravação continua com a tela apagada ou com outro app aberto. Para parar: volume, notificação ou botão.\n\n"
+                        + "• Clarear: deixa as sombras mais claras, feito pelo chip da câmera (não pesa).\n\n"
+                        + "• Vídeos longos são salvos em partes de ~10 min (Movies/Vision).\n\n"
+                        + "• O ponto verde do Android e a notificação aparecem sempre que a câmera está em uso.")
+                .setPositiveButton("Entendi", null).show();
     }
 
-    // ---------------------------------------------------------------- exposure loop inputs
-
-    @Override public float meanGamma() { return renderer.rawMeanGamma(); }
-
-    @Override public float motionPxPerSecond() {
-        return Math.max(renderer.imageMotionPxPerSecond(), sensorMotionPx);
+    private void showXiaomiSetup() {
+        new AlertDialog.Builder(this)
+                .setTitle("Preparar o celular Xiaomi")
+                .setMessage("Para o HyperOS não fechar o Vision durante a gravação:\n\n"
+                        + "1. Bateria → Sem restrições.\n"
+                        + "2. Início automático → ligado.\n"
+                        + "3. Na tela de apps recentes, segure o Vision e toque no cadeado.\n\n"
+                        + "Os botões abaixo abrem as telas certas (se o sistema permitir).")
+                .setPositiveButton("Configurações do app", (d, w) -> startActivity(new Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
+                .setNeutralButton("Início automático", (d, w) -> {
+                    try {
+                        startActivity(new Intent().setComponent(new ComponentName("com.miui.securitycenter",
+                                "com.miui.permcenter.autostart.AutoStartManagementActivity")));
+                    } catch (Exception e) { toast("Abra Segurança → Apps → Início automático."); }
+                })
+                .setNegativeButton("Fechar", null).show();
     }
 
-    /** Fast movement mode accepts half the blur of the normal mode. */
-    @Override public float blurBudgetPx() { return fps == 30 ? 1.5f : 3f; }
-
-    @Override public void onSensorChanged(SensorEvent e) {
-        if (e.sensor.getType() != Sensor.TYPE_ROTATION_VECTOR) return;
-        float[] r = new float[9];
-        SensorManager.getRotationMatrixFromVector(r, e.values);
-        if (prevRotation != null && e.timestamp > prevRotationNs) {
-            double trace = 0;
-            for (int i = 0; i < 9; i++) trace += prevRotation[i] * r[i];
-            double deg = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, (trace - 1) / 2))));
-            float px = (float) (deg / ((e.timestamp - prevRotationNs) / 1e9) * pixelsPerDegree);
-            // Fast attack, slow release: shorten exposure as soon as the phone starts moving.
-            sensorMotionPx = px > sensorMotionPx ? px : sensorMotionPx * 0.9f + px * 0.1f;
-        }
-        prevRotation = r;
-        prevRotationNs = e.timestamp;
+    private void confirmClear() {
+        new AlertDialog.Builder(this)
+                .setMessage("Apagar as medições guardadas? (Os vídeos não são apagados.)")
+                .setPositiveButton("Apagar", (d, w) -> { ReportStore.get(this).clear(); toast("Relatório limpo."); })
+                .setNegativeButton("Cancelar", null).show();
     }
-
-    @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }
-
-    // ---------------------------------------------------------------- camera / renderer callbacks
-
-    @Override public void onInputReady(SurfaceTexture texture) {
-        ui.post(() -> { inputTexture = texture; openCameraIfPossible(); });
-    }
-
-    private void openCameraIfPossible() {
-        if (!resumed || cameraOpen || inputTexture == null
-                || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
-        cameraOpen = true;
-        camera.open(inputTexture, fps, torch);
-    }
-
-    @Override public void onCameraReady() {
-        pixelsPerDegree = camera.pixelsPerDegree();
-        ui.post(() -> { log("camera_ready", "id=" + camera.cameraId() + " fps=" + fps + " pxPerDeg=" + pixelsPerDegree);
-            if (!camera.hasFlash()) torchButton.setAlpha(0.5f); });
-    }
-
-    @Override public void onCameraError(String message) {
-        ui.post(() -> {
-            log("camera_error", message);
-            lightChip.setTextColor(RED);
-            lightChip.setText(message);
-            if (recording) stopRecording();
-        });
-    }
-
-    @Override public void onCaptureInfo(int iso, double exposureMs, int afState) {
-        this.iso = iso;
-        this.exposureMs = exposureMs;
-        if (recording && iso > 0 && exposureMs > 0) ui.post(() -> {
-            sumIso += iso; sumExposureMs += exposureMs; sumMotion += motionPxPerSecond(); infoCount++;
-        });
-    }
-
-    @Override public void onFailure(String message) {
-        ui.post(() -> {
-            log("pipeline_error", message);
-            lightChip.setTextColor(RED);
-            lightChip.setText(message + " · use o Modo laboratório no menu ⋮");
-            if (recording) stopRecording();
-        });
-    }
-
-    @Override public void onStats(NightRenderer.Stats s) {
-        ui.post(() -> showStats(s));
-    }
-
-    private void showStats(NightRenderer.Stats s) {
-        if (s.light == FrameAnalyzer.LIGHT_NONE) {
-            lightChip.setTextColor(RED);
-            lightChip.setText(torch ? "Luz insuficiente mesmo com lanterna: aproxime-se do que quer filmar"
-                    : "Luz insuficiente: a câmera quase não recebe imagem. Ligue a lanterna.");
-        } else if (s.light == FrameAnalyzer.LIGHT_LOW) {
-            lightChip.setTextColor(AMBER);
-            lightChip.setText(s.level == NightRenderer.LEVEL_OFF ? "Pouca luz · ligue o filtro noturno" : "Pouca luz · filtro noturno ativo");
-        } else {
-            lightChip.setTextColor(GREEN);
-            lightChip.setText(s.level == NightRenderer.LEVEL_OFF ? "Luz suficiente" : "Luz suficiente · filtro ativo");
-        }
-        hud.setText(String.format(Locale.US, "%.0f fps · ISO %s · %s ms%s · ganho %.1fx · %.0f ms/quadro%s",
-                s.fps, iso < 0 ? "?" : String.valueOf(iso), exposureMs < 0 ? "?" : String.format(Locale.US, "%.1f", exposureMs),
-                camera.manualExposure() ? "" : " (auto)", s.gain, s.processMs, s.lite ? " · leve" : ""));
-
-        if (recording) {
-            sumFps += s.fps; sumProcess += s.processMs; sumGain += s.gain; statCount++;
-            if (s.fps < fps * 0.8f) slowSeconds++;
-            if (s.lite) liteDuringRecording = true;
-            if (s.light == FrameAnalyzer.LIGHT_NONE) noLightCount++;
-            else if (s.light == FrameAnalyzer.LIGHT_LOW) lowLightCount++;
-        }
-        // If the phone cannot keep up, step down instead of dropping frames:
-        // Forte -> Normal -> Normal leve (no spatial pass).
-        long now = SystemClock.elapsedRealtime();
-        boolean canStepDown = s.level == NightRenderer.LEVEL_STRONG || (s.level == NightRenderer.LEVEL_NORMAL && !s.lite);
-        if (canStepDown && s.fps < fps * 0.85f) {
-            if (slowSinceMs == 0) slowSinceMs = now;
-            else if (now - slowSinceMs > 2500) {
-                slowSinceMs = 0;
-                if (s.level == NightRenderer.LEVEL_STRONG) {
-                    selectLevel(NightRenderer.LEVEL_NORMAL, false);
-                    log("auto_level", "strong->normal fps=" + s.fps);
-                    toast("O celular não acompanhou o filtro Forte; mudei para Normal.");
-                } else {
-                    renderer.setLite(true);
-                    log("auto_lite", "fps=" + s.fps + " ms=" + s.processMs);
-                }
-            }
-        } else slowSinceMs = 0;
-    }
-
-    private void onThermal(int status) {
-        log("thermal", String.valueOf(status));
-        if (status >= PowerManager.THERMAL_STATUS_SEVERE && level == NightRenderer.LEVEL_STRONG) {
-            selectLevel(NightRenderer.LEVEL_NORMAL, false);
-            toast("Celular quente: filtro mudou para Normal.");
-        }
-        if (status >= PowerManager.THERMAL_STATUS_CRITICAL && recording) {
-            stopRecording();
-            toast("Celular muito quente: gravação encerrada para proteger o aparelho.");
-        }
-    }
-
-    // ---------------------------------------------------------------- recording
-
-    private final Runnable tick = new Runnable() {
-        @Override public void run() {
-            if (!recording) { timer.setText(""); return; }
-            long s = (SystemClock.elapsedRealtime() - recordingStartMs) / 1000;
-            timer.setText(String.format(Locale.US, "● %02d:%02d", s / 60, s % 60));
-            ui.postDelayed(this, 500);
-        }
-    };
-
-    private void startRecording() {
-        if (recording || stopping) return;
-        if (!cameraOpen) { toast("A câmera ainda não está pronta."); return; }
-        try {
-            recordingName = "Vision_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
-            ContentValues cv = new ContentValues();
-            cv.put(MediaStore.Video.Media.DISPLAY_NAME, recordingName);
-            cv.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
-            cv.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Vision");
-            cv.put(MediaStore.Video.Media.IS_PENDING, 1);
-            recordingUri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cv);
-            if (recordingUri == null) throw new IllegalStateException("a Galeria não criou o arquivo");
-            recordingFile = getContentResolver().openFileDescriptor(recordingUri, "rw");
-            if (recordingFile == null) throw new IllegalStateException("arquivo indisponível");
-            if (!renderer.startRecording(recordingFile.getFileDescriptor(), fps))
-                throw new IllegalStateException("o processamento de vídeo não está pronto");
-        } catch (Exception e) {
-            discardRecordingFile();
-            log("record_start_error", e.getMessage());
-            toast("Não foi possível gravar: " + e.getMessage());
-            return;
-        }
-        recording = true;
-        recordingStartMs = SystemClock.elapsedRealtime();
-        sumFps = sumProcess = sumGain = 0; statCount = noLightCount = lowLightCount = 0;
-        sumExposureMs = sumIso = sumMotion = 0; infoCount = slowSeconds = 0; liteDuringRecording = false;
-        startThermal = power == null ? -1 : power.getCurrentThermalStatus();
-        log("record_start", "fps=" + fps + " level=" + level + " torch=" + torch);
-        refreshControls();
-        ui.post(tick);
-    }
-
-    private void stopRecording() {
-        if (!recording || stopping) return;
-        stopping = true;
-        refreshControls();
-        renderer.stopRecording((ok, frames) -> ui.post(() -> onRecordingFinished(ok, frames)));
-    }
-
-    private void onRecordingFinished(boolean ok, long frames) {
-        if (!recording) return;
-        long durationMs = SystemClock.elapsedRealtime() - recordingStartMs;
-        try { if (recordingFile != null) recordingFile.close(); } catch (Exception ignored) { }
-        recordingFile = null;
-        if (recordingUri != null) {
-            if (ok) {
-                ContentValues cv = new ContentValues();
-                cv.put(MediaStore.Video.Media.IS_PENDING, 0);
-                getContentResolver().update(recordingUri, cv, null, null);
-                toast("Vídeo salvo na Galeria (Movies/Vision).");
-            } else {
-                getContentResolver().delete(recordingUri, null, null);
-                toast("A gravação falhou e foi descartada.");
-            }
-        }
-        recordingUri = null;
-        try {
-            JSONObject s = new JSONObject();
-            s.put("file", recordingName);
-            s.put("ok", ok);
-            s.put("durationMs", durationMs);
-            s.put("framesWritten", frames);
-            s.put("averageFps", durationMs > 0 ? frames * 1000.0 / durationMs : 0);
-            s.put("requestedFps", fps);
-            s.put("filterLevel", level);
-            s.put("torch", torch);
-            s.put("meanPipelineFps", statCount == 0 ? 0 : sumFps / statCount);
-            s.put("meanProcessMsPerFrame", statCount == 0 ? 0 : sumProcess / statCount);
-            s.put("meanDigitalGain", statCount == 0 ? 0 : sumGain / statCount);
-            s.put("fractionNoLight", statCount == 0 ? 0 : (double) noLightCount / statCount);
-            s.put("fractionLowLight", statCount == 0 ? 0 : (double) lowLightCount / statCount);
-            s.put("meanExposureMs", infoCount == 0 ? 0 : sumExposureMs / infoCount);
-            s.put("meanIso", infoCount == 0 ? 0 : sumIso / infoCount);
-            s.put("meanMotionPxPerSecond", infoCount == 0 ? 0 : sumMotion / infoCount);
-            s.put("manualExposure", camera.manualExposure());
-            s.put("liteProcessing", liteDuringRecording);
-            s.put("fractionSlow", statCount == 0 ? 0 : (double) slowSeconds / statCount);
-            s.put("thermalStart", startThermal);
-            s.put("thermalEnd", power == null ? -1 : power.getCurrentThermalStatus());
-            sessions.put(s);
-        } catch (Exception ignored) { }
-        recording = false;
-        stopping = false;
-        refreshControls();
-    }
-
-    /** Synchronous stop used when the app leaves the screen. */
-    private void stopRecordingNow() {
-        if (!recording) return;
-        if (stopping) { renderer.waitIdle(); return; }
-        stopping = true;
-        final boolean[] result = {false};
-        final long[] count = {0};
-        renderer.stopRecordingBlocking((ok, frames) -> { result[0] = ok; count[0] = frames; });
-        onRecordingFinished(result[0], count[0]);
-    }
-
-    private void discardRecordingFile() {
-        try { if (recordingFile != null) recordingFile.close(); } catch (Exception ignored) { }
-        recordingFile = null;
-        if (recordingUri != null) {
-            try { getContentResolver().delete(recordingUri, null, null); } catch (Exception ignored) { }
-        }
-        recordingUri = null;
-    }
-
-    // ---------------------------------------------------------------- report
 
     private void exportReport() {
-        if (recording) { toast("Pare a gravação antes de exportar."); return; }
         try {
             JSONObject data = Diagnostic.inventory(this);
-            data.put("appMode", "night_recorder");
-            data.put("selectedCameraId", camera.cameraId());
-            data.put("nightSessions", new JSONArray(sessions.toString()));
-            data.put("events", new JSONArray(events.toString()));
-            data.put("note", "Medições do processamento noturno. Não contém imagens.");
+            data.put("appMode", "hardware_recorder");
+            data.put("currentSettings", new JSONObject(prefs.getAll()));
+            data.put("recordings", ReportStore.get(this).sessions());
+            data.put("events", ReportStore.get(this).events());
+            data.put("note", "Medições das gravações desde a última limpeza. Não contém imagens.");
             pendingExport = data.toString(2);
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -652,15 +455,16 @@ public final class MainActivity extends Activity
         }
     }
 
-    private void log(String type, String detail) {
-        try {
-            JSONObject e = new JSONObject();
-            e.put("ms", System.currentTimeMillis());
-            e.put("type", type);
-            e.put("detail", detail);
-            if (events.length() < 2000) events.put(e);
-        } catch (Exception ignored) { }
+    // ---------------------------------------------------------------- service callbacks
+
+    @Override public void onServiceState() { refresh(); }
+
+    @Override public void onInfo(int iso, double exposureMs, boolean manual, float fps, int shake) {
+        hud.setText(String.format(Locale.US, "%.1f fps · ISO %d · %.1f ms%s · movimento %s",
+                fps, iso, exposureMs, manual ? " (curta)" : "", shake == 0 ? "parado" : shake == 1 ? "lento" : "rápido"));
     }
+
+    @Override public void onMessage(String text) { toast(text); }
 
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
 
@@ -668,38 +472,32 @@ public final class MainActivity extends Activity
 
     @Override public void onRequestPermissionsResult(int request, String[] names, int[] grants) {
         super.onRequestPermissionsResult(request, names, grants);
-        if (request != REQ_CAMERA) return;
-        if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) openCameraIfPossible();
-        else {
-            lightChip.setTextColor(RED);
-            lightChip.setText("Sem permissão da câmera. Libere em Configurações > Apps > Vision.");
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            status.setText("Sem permissão da câmera. Libere em Configurações > Apps > Vision.");
+            return;
         }
+        if (service != null && started) service.setVisible(true);
     }
 
-    @Override protected void onResume() {
-        super.onResume();
-        resumed = true;
-        prevRotation = null;
-        if (sensors != null && rotationSensor != null)
-            sensors.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
-        openCameraIfPossible();
+    @Override protected void onStart() {
+        super.onStart();
+        started = true;
+        if (service != null && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+            service.setVisible(true);
+        refresh();
     }
 
-    @Override protected void onPause() {
-        resumed = false;
-        if (sensors != null) sensors.unregisterListener(this);
-        stopRecordingNow();
-        if (cameraOpen) { camera.close(); cameraOpen = false; }
-        if (torch) { torch = false; refreshControls(); }
-        setCompare(false);
-        super.onPause();
+    @Override protected void onStop() {
+        started = false;
+        if (black) setBlack(false);
+        if (service != null) service.setVisible(false);
+        super.onStop();
     }
 
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
-        if (power != null) power.removeThermalStatusListener(thermalListener);
-        renderer.release();
-        if (cameraThread != null) cameraThread.quitSafely();
+        if (service != null) service.detach(this);
+        unbindService(connection);
         super.onDestroy();
     }
 }

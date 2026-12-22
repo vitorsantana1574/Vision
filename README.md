@@ -1,35 +1,24 @@
-# Vision 0.7 | Gravador noturno para Redmi 15C
+# Vision 0.8 | Gravador noturno para Redmi 15C
 
-Aplicativo pessoal, **offline**, para **gravar vídeo no escuro com o celular na mão e em movimento**. Sem internet, sem microfone, sem localização.
+App Android para gravar vídeo com pouca luz no Redmi 15C, de forma simples e discreta.
 
-## Como usar (versão 0.7)
-
-1. Abra o **Vision**. A imagem da câmera ocupa a tela.
-2. Toque no **botão vermelho** para gravar; toque de novo para parar. O vídeo vai para a Galeria, em **Movies/Vision**.
-3. **Filtro noturno**: *Normal* (padrão) clareia e limpa o chuvisco; *Forte* limpa mais, para lugares muito escuros; *Desligado* grava sem processamento.
-4. **Segure o dedo na imagem** para ver como ela seria sem o filtro.
-5. **Lanterna**: no escuro total nenhum filtro cria imagem; o aviso vermelho "Luz insuficiente" indica quando ligar.
-6. **Movimento rápido**: grava a 30 quadros/s (mais nítido ao virar rápido, porém mais escuro). Desligado = 24 quadros/s, o melhor equilíbrio medido nos testes.
-7. Menu **⋮**: *Como usar*, *Exportar relatório técnico (JSON)* e *Modo laboratório* (o diagnóstico antigo 0.5, mantido como referência e plano B).
+## Como usar (versão 0.8)
+1. Baixe o APK em **Releases** e instale.
+2. Abra o **Vision** e permita câmera, microfone e notificações.
+3. Toque no **botão vermelho** ou aperte **volume para baixo** para gravar; repita para parar.
+4. **Tela preta**: esconde tudo enquanto grava (toque 2× para voltar).
+5. **Pronto**: o app continua pronto fora dele e com a tela apagada; o volume e a notificação gravam e param. Vibra 1× ao começar e 2× ao parar.
+6. **Clarear**: deixa as sombras mais claras (feito pelo chip da câmera).
+7. Os vídeos ficam na Galeria, em **Movies/Vision**.
+8. Menu **⋮ → Exportar relatório** traz as medições de todas as gravações desde a última limpeza.
 
 ## O que o app faz (implementado no código)
+- **Grava direto pelo hardware** (câmera → codificador), sem processar quadros no app: a fluidez não depende da placa de vídeo.
+- Continua gravando com a tela apagada ou com outro app aberto (serviço com notificação).
+- Exposição mais curta quando o celular se mexe, para a imagem sair nítida.
+- Redução de ruído de alta qualidade do chip da câmera; teste opcional do 3DNR da MediaTek.
 
-Processamento em tempo real na GPU (OpenGL ES 3, anunciado como 3.2 no Redmi 15C), aplicado à prévia **e ao MP4**:
-
-- **Redução de ruído temporal com compensação de movimento**: junta vários quadros seguidos; o deslocamento da mão é medido a cada quadro e o histórico é realinhado antes da média. Onde algo se move de verdade, o filtro usa o quadro atual (sem rastro/fantasma).
-- **Redução de ruído espacial** que preserva bordas, mais forte nas áreas em movimento; limpeza extra das manchas coloridas.
-- **Ganho digital automático e suave** (até 4× no Normal, 8× no Forte), nível de preto e compressão de luzes fortes.
-- **Indicador de luz** baseado nos limites medidos nos testes ESC01/ESC02.
-- Câmera em **24 FPS automáticos** (exposição ~41,7 ms medida no Lab 0.4/0.5), foco contínuo de vídeo, lanterna opcional; gravação **H.264 720p, 8 Mbps, sem áudio**.
-- Proteções: se o celular esquentar, o filtro Forte cai para Normal e, em temperatura crítica, a gravação é encerrada e salva; se o celular não acompanhar o Forte, o app muda sozinho para Normal; MP4 com falha é descartado, nunca fica corrompido na Galeria.
-
-Detalhes técnicos, simulação e plano de teste: [**docs/VISION_0_6_NOTURNO.md**](docs/VISION_0_6_NOTURNO.md).
-
-- **Exposição que acompanha o movimento (0.7):** quando o celular balança, o tempo de exposição encurta para a imagem sair nítida (o ISO sobe e o filtro limpa o ruído); parado, volta a captar mais luz.
-
-**Situação:** a 0.6 foi testada no Redmi em 22/12 ([resultado](RESULTADOS/RODADA_2026-12-22/TESTE_VISION_0_6.md)): funcionou, mas ficou lenta (~8 FPS com filtro) e com borrão de movimento. A **0.7** corrige os dois pontos no código; **ainda precisa de teste no aparelho**.
-
-**Não faz:** enxergar sem nenhuma luz chegando ao sensor, IA que "inventa" detalhes, estabilização de imagem, áudio, gravação em segundo plano, infravermelho.
+**Situação:** 0.6 e 0.7 foram testadas no Redmi ([0.6](RESULTADOS/RODADA_2026-12-22/TESTE_VISION_0_6.md), [0.7](RESULTADOS/RODADA_2026-12-22/TESTE_VISION_0_7.md)) e ficaram em ~8 FPS por processarem na GPU. A **0.8** muda a arquitetura ([detalhes](docs/VISION_0_8_GRAVADOR.md)); **ainda precisa de teste no aparelho**.
 
 ## Documentação para Claude e continuidade do projeto
 
