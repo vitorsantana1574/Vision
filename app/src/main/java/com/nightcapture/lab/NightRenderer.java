@@ -37,7 +37,8 @@ final class NightRenderer implements SurfaceTexture.OnFrameAvailableListener {
     static final class Stats {
         float fps, processMs, gain, meanGamma, motionConfidence;
         int light, level;
-        boolean recording, halfFloat;
+        boolean recording, halfFloat, lite;
+        float motionPxPerSecond;
         long recordedFrames;
         int width, height;
     }
@@ -75,6 +76,11 @@ final class NightRenderer implements SurfaceTexture.OnFrameAvailableListener {
 
     private volatile int level = LEVEL_NORMAL;
     private volatile boolean compare = false;
+    /** Light mode for slow phones: temporal denoise only, no spatial pass taps. */
+    private volatile boolean lite = false;
+    /** Latest raw-frame brightness and image speed, read by the camera's exposure loop. */
+    private volatile float rawMeanGamma = -1f, imageMotionPx = 0f;
+    private long prevTs = 0;
     private int lastLevel = -1;
     private long lastFrameNs = 0;
 
@@ -129,6 +135,11 @@ final class NightRenderer implements SurfaceTexture.OnFrameAvailableListener {
 
     void setLevel(int value) { level = value; }
     void setCompare(boolean value) { compare = value; }
+    void setLite(boolean value) { lite = value; }
+    boolean isLite() { return lite; }
+    float rawMeanGamma() { return rawMeanGamma; }
+    /** Image speed in video pixels per second, from the frame-to-frame alignment. */
+    float imageMotionPxPerSecond() { return imageMotionPx; }
 
     void setDisplay(Surface surface, int w, int h) {
         if (gl == null) return;
@@ -280,17 +291,28 @@ final class NightRenderer implements SurfaceTexture.OnFrameAvailableListener {
         }
         FrameAnalyzer.Stats stats = FrameAnalyzer.stats(luma, n);
         lastStats = stats;
+        rawMeanGamma = stats.meanGamma;
+        // Global motion is measured at every level: the exposure loop needs it.
+        FrameAnalyzer.Motion m = analyzer.motion(luma, smallW, smallH);
+        lastConfidence = m.confidence;
+        double dtSec = prevTs > 0 && ts > prevTs ? (ts - prevTs) / 1e9 : 1.0 / 24;
+        prevTs = ts;
+        if (m.valid) {
+            float px = (float) (Math.hypot(m.dx, m.dy) * ANALYSIS_DIV / Math.max(1e-3, dtSec));
+            imageMotionPx = px > imageMotionPx ? px : imageMotionPx * 0.85f + px * 0.15f;
+        } else imageMotionPx *= 0.9f;
 
         int outTex;
         boolean outLinear;
         if (lvl == LEVEL_OFF) {
             outTex = cur[0];
-            outLinear = true;
+            outLinear = false;
         } else {
-            FrameAnalyzer.Motion m = analyzer.motion(luma, smallW, smallH);
-            lastConfidence = m.confidence;
             analyzer.updateExposure(stats, lvl == LEVEL_STRONG ? 8f : 4f);
             float sx = m.valid ? m.dx / smallW : 0f, sy = m.valid ? m.dy / smallH : 0f;
+            float alphaMin = lvl == LEVEL_STRONG ? 0.125f : 0.25f;
+            // Alignment not trusted or a big jump: lean on the current frame to avoid ghosts.
+            if (!m.valid || Math.hypot(m.dx, m.dy) > 6) alphaMin = Math.max(alphaMin, 0.5f);
 
             // 3. temporal (motion compensated, motion adaptive)
             int[] src = hist[histIndex], dst = hist[1 - histIndex];
@@ -301,7 +323,7 @@ final class NightRenderer implements SurfaceTexture.OnFrameAvailableListener {
             bindTexture(progTemporal, "uHist", 1, GLES30.GL_TEXTURE_2D, src[0]);
             GLES30.glUniform2f(loc(progTemporal, "uShift"), sx, sy);
             GLES30.glUniform2f(loc(progTemporal, "uTexel"), 1f / width, 1f / height);
-            GLES30.glUniform1f(loc(progTemporal, "uAlphaMin"), lvl == LEVEL_STRONG ? 0.125f : 0.25f);
+            GLES30.glUniform1f(loc(progTemporal, "uAlphaMin"), alphaMin);
             GLES30.glUniform1f(loc(progTemporal, "uNoiseK"), lvl == LEVEL_STRONG ? 0.040f : 0.030f);
             GLES30.glUniform1f(loc(progTemporal, "uReset"), histValid ? 0f : 1f);
             GLES30.glUniform1f(loc(progTemporal, "uCountScale"), halfFloat ? 1f : 1f / 30f);
@@ -318,7 +340,7 @@ final class NightRenderer implements SurfaceTexture.OnFrameAvailableListener {
             GLES30.glUniform2f(loc(progFinish, "uTexel"), 1f / width, 1f / height);
             GLES30.glUniform1f(loc(progFinish, "uGain"), analyzer.gain());
             GLES30.glUniform1f(loc(progFinish, "uBlack"), analyzer.black());
-            GLES30.glUniform1f(loc(progFinish, "uSpatial"), lvl == LEVEL_STRONG ? 1.6f : 1.0f);
+            GLES30.glUniform1f(loc(progFinish, "uSpatial"), lite ? 0f : lvl == LEVEL_STRONG ? 1.6f : 1.0f);
             GLES30.glUniform1f(loc(progFinish, "uChroma"), lvl == LEVEL_STRONG ? 0.9f : 0.6f);
             GLES30.glUniform1f(loc(progFinish, "uSat"), (lvl == LEVEL_STRONG ? 0.85f : 0.95f) * (0.6f + 0.4f * darkness));
             GLES30.glUniform1f(loc(progFinish, "uCountScale"), halfFloat ? 1f : 1f / 30f);
@@ -337,7 +359,7 @@ final class NightRenderer implements SurfaceTexture.OnFrameAvailableListener {
             float px = 1f, py = 1f;
             if (scrAspect < imgAspect) py = scrAspect / imgAspect; else px = imgAspect / scrAspect;
             boolean showOriginal = compare && lvl != LEVEL_OFF;
-            blit(showOriginal ? cur[0] : outTex, showOriginal || outLinear, IDENTITY, px, py);
+            blit(showOriginal ? cur[0] : outTex, !showOriginal && outLinear, IDENTITY, px, py);
             egl.swap(display);
         }
 
@@ -370,6 +392,8 @@ final class NightRenderer implements SurfaceTexture.OnFrameAvailableListener {
             s.recording = encoder != null;
             s.recordedFrames = encoder == null ? 0 : encoder.framesWritten();
             s.halfFloat = halfFloat;
+            s.lite = lite;
+            s.motionPxPerSecond = imageMotionPx;
             s.width = width; s.height = height;
             statFrames = 0; statProcessMs = 0; statStartMs = now;
             listener.onStats(s);
@@ -392,10 +416,10 @@ final class NightRenderer implements SurfaceTexture.OnFrameAvailableListener {
         smallW = Math.max(16, w / ANALYSIS_DIV);
         smallH = Math.max(16, h / ANALYSIS_DIV);
         halfFloat = true;
-        cur = target(w, h, true);
+        cur = target(w, h, false);
         hist[0] = target(w, h, true);
         hist[1] = target(w, h, true);
-        if (cur == null || hist[0] == null || hist[1] == null) {
+        if (hist[0] == null || hist[1] == null) {
             deleteTargets();
             width = w; height = h;
             halfFloat = false;

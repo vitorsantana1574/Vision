@@ -1,8 +1,8 @@
-# Vision 0.6 | Gravador noturno para Redmi 15C
+# Vision 0.7 | Gravador noturno para Redmi 15C
 
 Aplicativo pessoal, **offline**, para **gravar vídeo no escuro com o celular na mão e em movimento**. Sem internet, sem microfone, sem localização.
 
-## Como usar (versão 0.6)
+## Como usar (versão 0.7)
 
 1. Abra o **Vision**. A imagem da câmera ocupa a tela.
 2. Toque no **botão vermelho** para gravar; toque de novo para parar. O vídeo vai para a Galeria, em **Movies/Vision**.
@@ -12,7 +12,7 @@ Aplicativo pessoal, **offline**, para **gravar vídeo no escuro com o celular na
 6. **Movimento rápido**: grava a 30 quadros/s (mais nítido ao virar rápido, porém mais escuro). Desligado = 24 quadros/s, o melhor equilíbrio medido nos testes.
 7. Menu **⋮**: *Como usar*, *Exportar relatório técnico (JSON)* e *Modo laboratório* (o diagnóstico antigo 0.5, mantido como referência e plano B).
 
-## O que a versão 0.6 faz (implementado no código)
+## O que o app faz (implementado no código)
 
 Processamento em tempo real na GPU (OpenGL ES 3, anunciado como 3.2 no Redmi 15C), aplicado à prévia **e ao MP4**:
 
@@ -25,7 +25,9 @@ Processamento em tempo real na GPU (OpenGL ES 3, anunciado como 3.2 no Redmi 15C
 
 Detalhes técnicos, simulação e plano de teste: [**docs/VISION_0_6_NOTURNO.md**](docs/VISION_0_6_NOTURNO.md).
 
-**Situação:** compila, passa nos testes automáticos e no lint; o algoritmo foi validado em simulação. **Ainda não foi testado no Redmi 15C** — o primeiro teste físico é o próximo passo.
+- **Exposição que acompanha o movimento (0.7):** quando o celular balança, o tempo de exposição encurta para a imagem sair nítida (o ISO sobe e o filtro limpa o ruído); parado, volta a captar mais luz.
+
+**Situação:** a 0.6 foi testada no Redmi em 22/12 ([resultado](RESULTADOS/RODADA_2026-12-22/TESTE_VISION_0_6.md)): funcionou, mas ficou lenta (~8 FPS com filtro) e com borrão de movimento. A **0.7** corrige os dois pontos no código; **ainda precisa de teste no aparelho**.
 
 **Não faz:** enxergar sem nenhuma luz chegando ao sensor, IA que "inventa" detalhes, estabilização de imagem, áudio, gravação em segundo plano, infravermelho.
 

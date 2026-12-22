@@ -1,4 +1,4 @@
-# Vision 0.6 — gravador noturno com processamento em GPU
+# Vision 0.6 / 0.7 — gravador noturno com processamento em GPU
 
 > **21/12/2026.** Primeira versão com processamento noturno próprio. Classificação de cada afirmação, conforme a regra do projeto: **implementado no código**, **verificado fora do aparelho** (compilação, testes, simulação) ou **não testado no Redmi 15C**. Nada aqui foi ainda validado fisicamente no aparelho.
 
@@ -91,3 +91,29 @@ Limitação conhecida da estimativa de movimento: com deslocamentos fracionário
 3. Repetir uma vez com a **Lanterna**.
 4. Conferir na Galeria (Movies/Vision): vídeos em pé, fluidos, sem travadas ou rastros.
 5. Menu ⋮ → **Exportar relatório técnico (JSON)** e enviar junto com os MP4 originais. O relatório traz, por vídeo: FPS médio, ms por quadro, ganho, fração de tempo sem luz, temperatura no início e no fim.
+
+## 6. Versão 0.7 (22/12/2026) — correções após o primeiro teste físico
+
+O [teste da 0.6](../RESULTADOS/RODADA_2026-12-22/TESTE_VISION_0_6.md) mostrou ~99 ms por quadro (≈8 FPS com filtro) e borrão de movimento causado pela exposição longa. Mudanças (**implementado no código; não testado no Redmi**):
+
+**Nitidez — exposição própria que acompanha o movimento (`ExposurePlanner`, `NightCamera`):**
+- A exposição automática da câmera mede a cena por ~20 quadros; depois o app assume em modo manual.
+- Mantém a mesma luz total (exposição × ISO), mas limita o tempo de exposição para que o borrão fique em até **3 px** (ou **1,5 px** com "Movimento rápido"). Ex.: girar a 20°/s ≈ 380 px/s → exposição ~8 ms com ISO maior.
+- Velocidade medida pelo **sensor de rotação** (sem atraso, funciona no escuro) e pelo **deslocamento da imagem**; usa o maior. Encurta na hora e alonga devagar.
+- Tempos múltiplos de 8,33 ms (rede 60 Hz; 10 ms se a câmera detectar 50 Hz) para lâmpadas não piscarem em faixas.
+- ISO limitado a 12800; o que faltar de brilho vira ganho digital, e o filtro temporal remove o ruído extra onde a imagem está parada.
+- Sem controle manual oferecido pela câmera, volta para a exposição automática.
+
+**Velocidade:**
+- Shaders em meia precisão (mediump) e sem `exp()` por amostra; filtro espacial com 4 vizinhos em vez de 8.
+- Quadro da câmera guardado em 8 bits (como chega) em vez de 16; só o histórico continua em 16 bits.
+- Prévia desenhada a 720 px de largura (antes, resolução cheia da tela, ~2,8× mais pixels) e ampliada pelo hardware de vídeo.
+- Rebaixamento automático em 2,5 s: Forte → Normal → **Normal leve** (sem filtro espacial). O HUD mostra "leve".
+
+**Rastros:**
+- Teste de movimento sem suavização, que detecta objetos finos (cabos, bordas).
+- Se o alinhamento não for confiável ou o salto for grande, o filtro passa a confiar mais no quadro atual.
+
+**Relatório:** por gravação, agora também exposição média, ISO médio, velocidade média de movimento, se a exposição manual estava ativa, se entrou no modo leve e a fração do tempo abaixo do FPS pedido.
+
+**Verificação:** 14 testes (8 `FrameAnalyzer` + 6 `ExposurePlanner`), lint 0 erros, shaders compilados; simulação com os shaders novos: 38,1 dB parado / 36,5 dB em movimento no Normal (0.6: 38,3 / 36,7), ou seja, mesma qualidade com bem menos trabalho de GPU. **O ganho real de FPS só pode ser medido no Redmi.**

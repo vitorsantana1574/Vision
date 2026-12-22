@@ -19,6 +19,10 @@ import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -46,7 +50,8 @@ import java.util.Locale;
  * camera -> NightRenderer (GPU night processing) -> screen + MP4.
  * The original diagnostic Lab stays available from the menu.
  */
-public final class MainActivity extends Activity implements NightRenderer.Listener, NightCamera.Callback {
+public final class MainActivity extends Activity
+        implements NightRenderer.Listener, NightCamera.Callback, NightCamera.Scene, SensorEventListener {
     private static final int REQ_CAMERA = 201, REQ_EXPORT = 202;
     private static final int GREEN = 0xff7be0a6, AMBER = 0xffffc25c, RED = 0xffff5b5b, TEXT = 0xffe9eef4;
 
@@ -84,6 +89,15 @@ public final class MainActivity extends Activity implements NightRenderer.Listen
     private int startThermal;
     private long slowSinceMs = 0;
     private String pendingExport;
+    private SensorManager sensors;
+    private Sensor rotationSensor;
+    private float[] prevRotation;
+    private long prevRotationNs;
+    private volatile float sensorMotionPx = 0f;
+    private float pixelsPerDegree = 19f;
+    private double sumExposureMs, sumIso, sumMotion;
+    private int infoCount, slowSeconds;
+    private boolean liteDuringRecording;
     private final PowerManager.OnThermalStatusChangedListener thermalListener = this::onThermal;
 
     @Override protected void onCreate(Bundle state) {
@@ -97,7 +111,9 @@ public final class MainActivity extends Activity implements NightRenderer.Listen
 
         cameraThread = new HandlerThread("vision-camera");
         cameraThread.start();
-        camera = new NightCamera(this, new Handler(cameraThread.getLooper()), this);
+        camera = new NightCamera(this, new Handler(cameraThread.getLooper()), this, this);
+        sensors = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+        if (sensors != null) rotationSensor = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         renderer = new NightRenderer(this, NightCamera.BUFFER.getWidth(), NightCamera.BUFFER.getHeight());
         renderer.setLevel(level);
         renderer.start();
@@ -146,7 +162,11 @@ public final class MainActivity extends Activity implements NightRenderer.Listen
         preview = new SurfaceView(this);
         preview.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder h) { }
-            @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { renderer.setDisplay(h.getSurface(), w, hh); }
+            @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) {
+                // Draw the preview at video resolution; the display hardware scales it for free.
+                if (w > 760) { h.setFixedSize(720, Math.round(720f * hh / w)); return; }
+                renderer.setDisplay(h.getSurface(), w, hh);
+            }
             @Override public void surfaceDestroyed(SurfaceHolder h) { renderer.clearDisplay(); }
         });
         preview.setContentDescription("Prévia da câmera. Segure para ver a imagem original sem filtro.");
@@ -290,7 +310,7 @@ public final class MainActivity extends Activity implements NightRenderer.Listen
         prefs.edit().putInt("level", value).apply();
         renderer.setLevel(value);
         refreshControls();
-        if (byUser) log("level", String.valueOf(value));
+        if (byUser) { renderer.setLite(false); log("level", String.valueOf(value)); }
     }
 
     private void toggleTorch() {
@@ -348,6 +368,35 @@ public final class MainActivity extends Activity implements NightRenderer.Listen
                 .show();
     }
 
+    // ---------------------------------------------------------------- exposure loop inputs
+
+    @Override public float meanGamma() { return renderer.rawMeanGamma(); }
+
+    @Override public float motionPxPerSecond() {
+        return Math.max(renderer.imageMotionPxPerSecond(), sensorMotionPx);
+    }
+
+    /** Fast movement mode accepts half the blur of the normal mode. */
+    @Override public float blurBudgetPx() { return fps == 30 ? 1.5f : 3f; }
+
+    @Override public void onSensorChanged(SensorEvent e) {
+        if (e.sensor.getType() != Sensor.TYPE_ROTATION_VECTOR) return;
+        float[] r = new float[9];
+        SensorManager.getRotationMatrixFromVector(r, e.values);
+        if (prevRotation != null && e.timestamp > prevRotationNs) {
+            double trace = 0;
+            for (int i = 0; i < 9; i++) trace += prevRotation[i] * r[i];
+            double deg = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, (trace - 1) / 2))));
+            float px = (float) (deg / ((e.timestamp - prevRotationNs) / 1e9) * pixelsPerDegree);
+            // Fast attack, slow release: shorten exposure as soon as the phone starts moving.
+            sensorMotionPx = px > sensorMotionPx ? px : sensorMotionPx * 0.9f + px * 0.1f;
+        }
+        prevRotation = r;
+        prevRotationNs = e.timestamp;
+    }
+
+    @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }
+
     // ---------------------------------------------------------------- camera / renderer callbacks
 
     @Override public void onInputReady(SurfaceTexture texture) {
@@ -362,7 +411,9 @@ public final class MainActivity extends Activity implements NightRenderer.Listen
     }
 
     @Override public void onCameraReady() {
-        ui.post(() -> { log("camera_ready", "id=" + camera.cameraId() + " fps=" + fps); if (!camera.hasFlash()) torchButton.setAlpha(0.5f); });
+        pixelsPerDegree = camera.pixelsPerDegree();
+        ui.post(() -> { log("camera_ready", "id=" + camera.cameraId() + " fps=" + fps + " pxPerDeg=" + pixelsPerDegree);
+            if (!camera.hasFlash()) torchButton.setAlpha(0.5f); });
     }
 
     @Override public void onCameraError(String message) {
@@ -377,6 +428,9 @@ public final class MainActivity extends Activity implements NightRenderer.Listen
     @Override public void onCaptureInfo(int iso, double exposureMs, int afState) {
         this.iso = iso;
         this.exposureMs = exposureMs;
+        if (recording && iso > 0 && exposureMs > 0) ui.post(() -> {
+            sumIso += iso; sumExposureMs += exposureMs; sumMotion += motionPxPerSecond(); infoCount++;
+        });
     }
 
     @Override public void onFailure(String message) {
@@ -404,24 +458,33 @@ public final class MainActivity extends Activity implements NightRenderer.Listen
             lightChip.setTextColor(GREEN);
             lightChip.setText(s.level == NightRenderer.LEVEL_OFF ? "Luz suficiente" : "Luz suficiente · filtro ativo");
         }
-        hud.setText(String.format(Locale.US, "%.0f fps · ISO %s · %s ms · ganho %.1fx · %.0f ms/quadro",
+        hud.setText(String.format(Locale.US, "%.0f fps · ISO %s · %s ms%s · ganho %.1fx · %.0f ms/quadro%s",
                 s.fps, iso < 0 ? "?" : String.valueOf(iso), exposureMs < 0 ? "?" : String.format(Locale.US, "%.1f", exposureMs),
-                s.gain, s.processMs));
+                camera.manualExposure() ? "" : " (auto)", s.gain, s.processMs, s.lite ? " · leve" : ""));
 
         if (recording) {
             sumFps += s.fps; sumProcess += s.processMs; sumGain += s.gain; statCount++;
+            if (s.fps < fps * 0.8f) slowSeconds++;
+            if (s.lite) liteDuringRecording = true;
             if (s.light == FrameAnalyzer.LIGHT_NONE) noLightCount++;
             else if (s.light == FrameAnalyzer.LIGHT_LOW) lowLightCount++;
         }
-        // If the phone cannot keep up with the strong filter, step down instead of dropping frames.
+        // If the phone cannot keep up, step down instead of dropping frames:
+        // Forte -> Normal -> Normal leve (no spatial pass).
         long now = SystemClock.elapsedRealtime();
-        if (s.level == NightRenderer.LEVEL_STRONG && s.fps < fps * 0.8f) {
+        boolean canStepDown = s.level == NightRenderer.LEVEL_STRONG || (s.level == NightRenderer.LEVEL_NORMAL && !s.lite);
+        if (canStepDown && s.fps < fps * 0.85f) {
             if (slowSinceMs == 0) slowSinceMs = now;
-            else if (now - slowSinceMs > 5000) {
+            else if (now - slowSinceMs > 2500) {
                 slowSinceMs = 0;
-                selectLevel(NightRenderer.LEVEL_NORMAL, false);
-                log("auto_level", "strong->normal fps=" + s.fps);
-                toast("O celular não acompanhou o filtro Forte; mudei para Normal.");
+                if (s.level == NightRenderer.LEVEL_STRONG) {
+                    selectLevel(NightRenderer.LEVEL_NORMAL, false);
+                    log("auto_level", "strong->normal fps=" + s.fps);
+                    toast("O celular não acompanhou o filtro Forte; mudei para Normal.");
+                } else {
+                    renderer.setLite(true);
+                    log("auto_lite", "fps=" + s.fps + " ms=" + s.processMs);
+                }
             }
         } else slowSinceMs = 0;
     }
@@ -474,6 +537,7 @@ public final class MainActivity extends Activity implements NightRenderer.Listen
         recording = true;
         recordingStartMs = SystemClock.elapsedRealtime();
         sumFps = sumProcess = sumGain = 0; statCount = noLightCount = lowLightCount = 0;
+        sumExposureMs = sumIso = sumMotion = 0; infoCount = slowSeconds = 0; liteDuringRecording = false;
         startThermal = power == null ? -1 : power.getCurrentThermalStatus();
         log("record_start", "fps=" + fps + " level=" + level + " torch=" + torch);
         refreshControls();
@@ -519,6 +583,12 @@ public final class MainActivity extends Activity implements NightRenderer.Listen
             s.put("meanDigitalGain", statCount == 0 ? 0 : sumGain / statCount);
             s.put("fractionNoLight", statCount == 0 ? 0 : (double) noLightCount / statCount);
             s.put("fractionLowLight", statCount == 0 ? 0 : (double) lowLightCount / statCount);
+            s.put("meanExposureMs", infoCount == 0 ? 0 : sumExposureMs / infoCount);
+            s.put("meanIso", infoCount == 0 ? 0 : sumIso / infoCount);
+            s.put("meanMotionPxPerSecond", infoCount == 0 ? 0 : sumMotion / infoCount);
+            s.put("manualExposure", camera.manualExposure());
+            s.put("liteProcessing", liteDuringRecording);
+            s.put("fractionSlow", statCount == 0 ? 0 : (double) slowSeconds / statCount);
             s.put("thermalStart", startThermal);
             s.put("thermalEnd", power == null ? -1 : power.getCurrentThermalStatus());
             sessions.put(s);
@@ -609,11 +679,15 @@ public final class MainActivity extends Activity implements NightRenderer.Listen
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        prevRotation = null;
+        if (sensors != null && rotationSensor != null)
+            sensors.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
         openCameraIfPossible();
     }
 
     @Override protected void onPause() {
         resumed = false;
+        if (sensors != null) sensors.unregisterListener(this);
         stopRecordingNow();
         if (cameraOpen) { camera.close(); cameraOpen = false; }
         if (torch) { torch = false; refreshControls(); }
