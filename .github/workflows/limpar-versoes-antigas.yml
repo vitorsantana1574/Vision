@@ -1,0 +1,76 @@
+name: Limpar versões antigas
+
+# Mantém só a versão atual (a de versionName em app/build.gradle).
+# Apaga releases e tags de versões antigas e arquivos de compilação antigos do Actions.
+# Os vídeos e fotos do celular e o código do repositório NÃO são tocados.
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'simular = só mostra o que seria apagado; apagar = apaga de verdade'
+        type: choice
+        options: [simular, apagar]
+        default: simular
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  limpar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apagar versões antigas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODO: ${{ inputs.modo }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -oP "versionName '\K[^']+" app/build.gradle)
+          KEEP="vision-v${VERSION}"
+          echo "Versão atual: ${VERSION} (release mantida: ${KEEP})"
+
+          # Segurança: só apaga se a release atual existir, para nunca ficar sem nenhuma.
+          if ! gh api "repos/${REPO}/releases/tags/${KEEP}" > /dev/null 2>&1; then
+            echo "::error::A release ${KEEP} não existe. Rode 'Publicar Vision para celular' antes. Nada foi apagado."
+            exit 1
+          fi
+
+          acao() { if [ "$MODO" = "apagar" ]; then "$@"; fi; }
+          verbo=$([ "$MODO" = "apagar" ] && echo "Apagado" || echo "Seria apagado")
+
+          echo "## Releases"
+          gh api --paginate "repos/${REPO}/releases?per_page=100" --jq '.[] | "\(.id) \(.tag_name)"' |
+          while read -r id tag; do
+            if [ "$tag" = "$KEEP" ]; then echo "Mantido: $tag"; continue; fi
+            acao gh api -X DELETE "repos/${REPO}/releases/${id}" > /dev/null
+            acao gh api -X DELETE "repos/${REPO}/git/refs/tags/${tag}" > /dev/null || true
+            echo "${verbo}: release e tag ${tag}"
+          done
+
+          echo "## Tags sem release"
+          gh api --paginate "repos/${REPO}/tags?per_page=100" --jq '.[].name' |
+          while read -r tag; do
+            [ "$tag" = "$KEEP" ] && continue
+            # Tags com release já foram tratadas acima.
+            gh api "repos/${REPO}/releases/tags/${tag}" > /dev/null 2>&1 && continue
+            acao gh api -X DELETE "repos/${REPO}/git/refs/tags/${tag}" > /dev/null || true
+            echo "${verbo}: tag ${tag}"
+          done
+
+          echo "## Arquivos de compilação do Actions (fica o mais novo de cada tipo)"
+          gh api --paginate "repos/${REPO}/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | "\(.id) \(.name) \(.created_at)"' |
+          sort -k2,2 -k3,3r |
+          awk 'seen[$2]++' |
+          while read -r id name created; do
+            acao gh api -X DELETE "repos/${REPO}/actions/artifacts/${id}" > /dev/null
+            echo "${verbo}: ${name} de ${created}"
+          done
+
+          if [ "$MODO" != "apagar" ]; then
+            echo "Simulação: nada foi apagado. Rode de novo escolhendo 'apagar' para confirmar."
+          fi

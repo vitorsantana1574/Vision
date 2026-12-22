@@ -79,7 +79,8 @@ Os testes anteriores confirmaram captura manual de **ISO 6400/exposição 66 ms/
 
 1. Abra [Releases do Vision](https://github.com/vitorsantana1574/Vision/releases) e baixe o APK mais recente no celular (ou, em [Actions](https://github.com/vitorsantana1574/Vision/actions), **Vision Lab - build APK > Artifacts > VisionLab-debug-APK**, e extraia `app-debug.apk`).
 2. Toque no arquivo baixado e permita instalar. O ícone se chama **Vision**; no relatório JSON confira `appVersion: 0.6.0`.
-3. **Caso a instalação como atualização falhe:** cada build de teste pode ter uma assinatura diferente. Exporte relatórios que queira guardar, desinstale somente o app antigo e instale o novo. Os vídeos e fotos na Galeria continuam guardados.
+3. **Limpar versões antigas:** em [Actions](https://github.com/vitorsantana1574/Vision/actions) → **Limpar versões antigas** → *Run workflow*. Com *simular* ela só lista o que apagaria; com *apagar* remove as releases, tags e arquivos de compilação antigos e mantém só a versão atual. Vídeos, fotos e código não são tocados.
+4. **Caso a instalação como atualização falhe:** cada build de teste pode ter uma assinatura diferente. Exporte relatórios que queira guardar, desinstale somente o app antigo e instale o novo. Os vídeos e fotos na Galeria continuam guardados.
 
 **Android:** mínimo API 35, compilado com Android SDK 35, Java 17, Gradle 8.9; testado em CI com compilação e Android Lint, **sem teste instrumentado no Redmi 15C**.
 
